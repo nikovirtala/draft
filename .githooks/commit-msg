@@ -1,0 +1,14 @@
+#!/bin/sh
+# Checks the message of every commit with commitlint (commitlint.config.mjs; AGENTS.md, "Commit messages"), the same rules the
+# pull request checks apply. `pnpm install` makes git use this directory (scripts/install-git-hooks.sh). fixup!, squash! and
+# amend! commits pass: commitlint ignores them, and CI refuses them before merge. Before commitlint, adr and
+# issues add their trailers when the commit stages log events (.githooks/ark.sh), so commitlint checks the final message.
+root=$(git rev-parse --show-toplevel) || exit 1
+. "$root/.githooks/ark.sh"
+ark_step commit-msg "$1" || exit $?
+bin="$root/node_modules/.bin/commitlint"
+if [ ! -x "$bin" ]; then
+  echo "commit-msg: commitlint is not installed here (run pnpm install), so this message was not checked" >&2
+  exit 0
+fi
+exec "$bin" --cwd "$root" --edit "$1"

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs adr's and issues' pre-push step (.githooks/ark.sh). `pnpm install` makes git use this directory (scripts/install-git-hooks.sh).
+. "$(git rev-parse --show-toplevel)/.githooks/ark.sh"
+ark_step pre-push "$@"

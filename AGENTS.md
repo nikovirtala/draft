@@ -14,6 +14,13 @@ These skills are read where they live, in [nikovirtala/skills](https://github.co
 | coding-agent-feature-prompts | `coding-agent-feature-prompts/SKILL.md` | Choosing the next feature and writing the prompt for a coding agent |
 | design-agent-prompts | `design-agent-prompts/SKILL.md` | Choosing the next piece of visual design work and writing its prompt |
 
+## Setting up
+
+Do this once per clone or worktree, before the first commit:
+
+- `mise install`: Node 26 and pnpm (`mise.toml`).
+- `pnpm install`: the packages, and the git hooks. It sets `core.hooksPath` to `.githooks` (`scripts/install-git-hooks.sh`): `commit-msg` runs commitlint, so a message CI would refuse is refused when you commit, and the same hooks run adr's and issues' steps (`.githooks/ark.sh`: the checks before a commit, the trailers, `verify` before a push). A `core.hooksPath` set to something else is left alone, with a warning.
+
 ## Commits
 
 - Each commit is atomic: one logical change, self-contained. `main` has a linear history: branches are rebased, never merged, and land with GitHub's **Rebase and merge**, so every commit on a branch lands on `main` as it is.
