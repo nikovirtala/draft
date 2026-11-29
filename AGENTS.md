@@ -2,6 +2,18 @@ Architecture decisions in this repository are managed by adr: read .claude/skill
 
 Issues in this repository are tracked with issues: read .claude/skills/issues/SKILL.md before starting, continuing or finishing work, and follow it.
 
+## Generic skills
+
+These skills are read where they live, in [nikovirtala/skills](https://github.com/nikovirtala/skills), not copied here. Read the skill's `SKILL.md` before the work it covers, and follow it.
+
+| Skill | Path in nikovirtala/skills | Use when |
+| --- | --- | --- |
+| design-docs | `design-docs/SKILL.md` | Designing a change: a problem whose solution isn't obvious |
+| plan-work | `plan-work/SKILL.md` | Turning a design into phases and tasks, recorded as issues |
+| documentation | `documentation/SKILL.md` | Writing or reviewing pages under `docs/` |
+| coding-agent-feature-prompts | `coding-agent-feature-prompts/SKILL.md` | Choosing the next feature and writing the prompt for a coding agent |
+| design-agent-prompts | `design-agent-prompts/SKILL.md` | Choosing the next piece of visual design work and writing its prompt |
+
 ## Commits
 
 - Each commit is atomic: one logical change, self-contained. `main` has a linear history: branches are rebased, never merged, and land with GitHub's **Rebase and merge**, so every commit on a branch lands on `main` as it is.
