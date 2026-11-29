@@ -7,14 +7,15 @@
     "node": ">=26"
   },
   "scripts": {
-    "prepare": "adr hooks install && issues hooks install",
+    "prepare": "sh scripts/install-git-hooks.sh",
     "typecheck": "pnpm -r run typecheck",
     "lint": "biome check . && markdownlint-cli2",
     "format": "biome check --write .",
     "test": "pnpm -r run test",
+    "test:hooks": "vitest run --root scripts",
     "test:e2e": "pnpm --filter @nikovirtala/draft-desktop run test:e2e",
     "build": "pnpm -r run build",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:hooks && pnpm build"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
