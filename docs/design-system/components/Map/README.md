@@ -49,3 +49,9 @@ A strip under the canvas on `surface`: how much happened when as `edge` ticks, n
 - **Compare** takes a second moment (the handle on the strip; the default is the start of Monday 23 November) and lights what is new, what moved and what closed between the two. A dot that changed has a ring in its earlier state's colour, and its row in the list says what it was.
 - **Reduced motion.** `prefersReducedMotion` asks `matchMedia('(prefers-reduced-motion: reduce)')`, the one question every animation asks. Under it replay steps from event to event and a pulse is a 300 ms highlight of the whole edge. `src/motion.ts` is the only file that asks for an animation frame; a test fails otherwise.
 - A frame is drawn only when something changed.
+
+## The time stack
+
+Tilt the same canvas (the Tilt and Turn sliders, or Alt with the arrow keys) and history stacks above the mesh: the floor is the oldest day, now is on top, each day a hairline plane in `line`. A lit item is a 1.5px line through the layers in its state's `*-mark` on each day; a trace is a `moved-mark` thread climbing through them; unlit items stay on the floor at 25%. Only what the lens lights stands, so the stack is never a forest: under everything, that is what moved or waits on you. The camera tilts from 0 to 70° and turns about the vertical axis within ±60°. Home and H (or the Home button) go back to flat; there is no free flight. Shift-drag orbits within the same limits.
+
+Each day's mesh is its own input (`days` in the fixture), not computed by the canvas: the stack takes the days before the chosen moment and puts the moment itself on top. The span is the last 14 days by default (`STACK_DAYS`, spec open question 15); the fixture holds 9. Under reduced motion the tilt jumps; otherwise it glides for 420 ms. Tilting and turning are announced.

@@ -1,5 +1,5 @@
-import { MapCanvas } from "./canvas.ts";
-import { buildKeyframes, countAt, foldAll, foldFrom } from "./fold.ts";
+import { MapCanvas, type StackInput } from "./canvas.ts";
+import { buildKeyframes, countAt, foldAll, foldFrom, unpack } from "./fold.ts";
 import {
   describe,
   LENSES,
@@ -7,12 +7,14 @@ import {
   lens,
   listOf,
   pillsOf,
+  standing,
   traceOf,
   wordsOf,
 } from "./lenses.ts";
 import {
   browserClock,
   type Clock,
+  glide,
   logAdvance,
   type Pulse,
   prefersReducedMotion,
@@ -21,7 +23,7 @@ import {
   stepHold,
 } from "./motion.ts";
 import { type Placed, placePills } from "./overlay.ts";
-import { momentWords, mountTimeBar, startOfDay } from "./timebar.ts";
+import { dayWords, momentWords, mountTimeBar, startOfDay } from "./timebar.ts";
 import { readTokens, type Tokens } from "./tokens.ts";
 import {
   type Fixture,
@@ -36,10 +38,13 @@ import {
 import {
   applyInput,
   boundsOf,
+  type Camera,
+  clampCamera,
   fit,
   HOME,
   keyInput,
   type Point,
+  type ViewInput,
   type Viewport,
   type ViewState,
   wheelFactor,
@@ -82,6 +87,8 @@ export interface AppOptions {
   time?: boolean;
   clock?: Clock;
   initial?: {
+    pitch?: number;
+    yaw?: number;
     lens?: LensId;
     kind?: number;
     chain?: ChainId;
@@ -107,6 +114,12 @@ export interface MapApp {
   setMoment(t: number, final: boolean): void;
   setFrom(t: number, final: boolean): void;
   togglePlay(): void;
+  /** Tilt and turn, in degrees, with a glide (a jump under reduced motion). */
+  setCamera(camera: Camera, animate: boolean): void;
+  /** A view input as a pointer or a key makes it: zoom, pan, fit, tilt, home. */
+  input(input: ViewInput): void;
+  /** The log's first and last moment. */
+  span: { from: number; to: number };
   /** The lens, the kind or the chain was set on the state: redraw and say it. */
   changed(): void;
 }
@@ -185,7 +198,10 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     from: opts.initial?.from ?? startOfDay(Date.UTC(2026, 10, 23, 12), fx.utcOffsetMinutes),
     playing: false,
     speed: 100,
-    view: { viewport: { k: 1, x: 0, y: 0 }, camera: HOME },
+    view: {
+      viewport: { k: 1, x: 0, y: 0 },
+      camera: clampCamera({ pitch: opts.initial?.pitch ?? 0, yaw: opts.initial?.yaw ?? 0 }),
+    },
     selected: opts.initial?.selected,
     hover: -1,
     snapshot: foldAll(fx.events, mesh.n, countAt(fx.events, opts.initial?.at ?? fx.span.to)),
@@ -245,6 +261,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     return Uint32Array.from(out);
   };
 
+  let tiltBox: HTMLElement | undefined;
   // -------------------------------------------------------------------------------- pills
   const mark = (kind: number): string =>
     `<svg class="kmark" width="10" height="10" aria-hidden="true"><use href="#${KIND_MARK[KINDS[kind] as string]}"/></svg>`;
@@ -291,10 +308,19 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       r: t.right - s.left + 4,
       b: t.bottom - s.top + 4,
     };
+    const box = (e: HTMLElement) => {
+      const r = e.getBoundingClientRect();
+      return {
+        l: r.left - s.left - 4,
+        t: r.top - s.top - 4,
+        r: r.right - s.left + 4,
+        b: r.bottom - s.top + 4,
+      };
+    };
     const placed: Placed[] = placePills(
       anchors.filter((_, n) => shown[n]),
       size,
-      [toolBox],
+      [toolBox, ...(tiltBox ? [box(tiltBox)] : [])],
     );
     let p = 0;
     anchors.forEach((a, n) => {
@@ -329,6 +355,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       m.setAttribute("role", "img");
       m.setAttribute("aria-label", `command: ${arrow.command.replace("› ", "")}`);
     }
+    drawDays();
   };
 
   // --------------------------------------------------------------------------------- the list
@@ -376,6 +403,8 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       ...(state.selected === undefined ? {} : { selected: state.selected }),
     });
     canvas.setLines({ edges: edgePairs(), ...(trace ? { trace } : {}), pulses: livePulses() });
+    stackDirty = true;
+    syncStack(!state.playing);
   };
   const redrawView = () => {
     canvas.setView(state.view.viewport, state.view.camera);
@@ -393,6 +422,10 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     announce.textContent = text;
   };
   const input = (i: Parameters<typeof applyInput>[1]) => {
+    if (i.type === "tilt" || i.type === "home") {
+      setCamera(applyInput(state.view, i, size, fitted).camera, true);
+      return;
+    }
     state.view = applyInput(state.view, i, size, fitted);
     userMoved = i.type !== "fit";
     redrawView();
@@ -460,7 +493,13 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       if (drag.moved) {
         drag.x = e.clientX;
         drag.y = e.clientY;
-        input({ type: "pan", dx, dy });
+        if (e.shiftKey)
+          setCamera(
+            { pitch: state.view.camera.pitch - dy * 0.3, yaw: state.view.camera.yaw + dx * 0.3 },
+            false,
+            false,
+          );
+        else input({ type: "pan", dx, dy });
       }
       return;
     }
@@ -599,6 +638,165 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     changed();
   }
   showBars();
+
+  // ------------------------------------------------------------------------- the time stack
+  /** How many days the stack shows by default (spec, open question 15). */
+  const STACK_DAYS = 14;
+  const dayShots = fx.days.map((d) => unpack(d.states, d.at));
+  const layerGap = Math.max(mesh.width, mesh.height) * 0.05;
+  let stackOn = false;
+  let lastStack = 0;
+  /** The days before the moment, then the moment itself on top: each day's mesh is its own input. */
+  const layers = () => {
+    const before = dayShots.filter((d) => d.at < state.at);
+    const days = [...before.slice(-(STACK_DAYS - 1)), state.snapshot];
+    return { days, first: before.length - (days.length - 1), before };
+  };
+  const stackInput = (): StackInput => {
+    const { days, first, before } = layers();
+    const input: StackInput = { days, gap: layerGap };
+    if (trace) {
+      const dayOf = (t: number) =>
+        Math.max(0, Math.min(days.length - 1, before.filter((d) => d.at < t).length - first));
+      input.thread = trace.events
+        .map((e) => fx.events[e] as { item: number; t: number })
+        .filter((e) => e.item >= 0)
+        .map((e) => ({ item: e.item, day: dayOf(e.t) }));
+    }
+    return input;
+  };
+  /** The stack's data changed (the lens, the moment, the chain): it is built again when next shown. */
+  let stackDirty = true;
+  /** Builds the stack when it is shown and its data changed; the camera alone never rebuilds it. */
+  const syncStack = (force: boolean) => {
+    if (state.view.camera.pitch <= 0) {
+      if (stackOn) canvas.setStack(null);
+      stackOn = false;
+      stackDirty = true;
+      return;
+    }
+    if (stackOn && !stackDirty) return;
+    const t = clock.now();
+    if (!force && stackOn && t - lastStack < 250) return;
+    lastStack = t;
+    stackOn = true;
+    stackDirty = false;
+    canvas.setStack(stackInput(), standing(state.lit, state.snapshot), state.snapshot);
+  };
+  const drawDays = () => {
+    if (!stackOn || state.view.camera.pitch <= 0) return;
+    const { days } = layers();
+    const b = boundsOf(mesh.x, mesh.y);
+    days.forEach((d, i) => {
+      const at = canvas.projectPoint(b.left - 12, b.top - 12, i);
+      if (!at.visible) return;
+      const top = i === days.length - 1;
+      const label = el(
+        "span",
+        "day",
+        top
+          ? state.at >= fx.span.to
+            ? "now"
+            : dayWords(state.at, fx.utcOffsetMinutes)
+          : dayWords(d.at, fx.utcOffsetMinutes),
+        pillBox,
+      );
+      label.style.left = `${Math.max(2, at.x - label.offsetWidth - 4)}px`;
+      label.style.top = `${at.y - 8}px`;
+    });
+  };
+  const sliders: { sync(): void }[] = [];
+  let stopGlide: () => void = () => {};
+  /** Moves the camera to a pose: a glide, or a jump under reduced motion. */
+  const setCamera = (target: Camera, animate: boolean, final = true) => {
+    stopGlide();
+    const from = state.view.camera;
+    const to = clampCamera(target);
+    const run = (v: Camera) => {
+      state.view = { ...state.view, camera: v };
+      syncStack(true);
+      redrawView();
+      for (const sl of sliders) sl.sync();
+    };
+    if (!animate) run(to);
+    else {
+      stopGlide = glide(
+        0,
+        1,
+        (p) =>
+          run({
+            pitch: from.pitch + (to.pitch - from.pitch) * p,
+            yaw: from.yaw + (to.yaw - from.yaw) * p,
+          }),
+        { clock },
+      );
+    }
+    if (final)
+      say(
+        to.pitch === 0 && to.yaw === 0
+          ? "Flat: the mesh of now."
+          : `Tilted ${Math.round(to.pitch)} degrees, turned ${Math.round(to.yaw)} degrees: the time stack of the last ${layers().days.length} days.`,
+      );
+  };
+  const tilt = el("div", "map-tilt", "", stage);
+  tiltBox = tilt;
+  tilt.setAttribute("role", "group");
+  tilt.setAttribute("aria-label", "Tilt the mesh into the time stack");
+  const slider = (
+    label: string,
+    min: number,
+    max: number,
+    get: () => number,
+    set: (v: number) => void,
+  ) => {
+    const wrap = el("label", "tilt-field", "", tilt);
+    el("span", "", label, wrap);
+    const input = el("input", "", "", wrap);
+    input.type = "range";
+    input.min = String(min);
+    input.max = String(max);
+    input.step = "1";
+    input.setAttribute("aria-label", `${label}, degrees`);
+    const out = el("output", "", "", wrap);
+    const sync = () => {
+      input.value = String(Math.round(get()));
+      out.textContent = `${Math.round(get())}°`;
+      input.setAttribute("aria-valuetext", `${Math.round(get())} degrees`);
+    };
+    input.addEventListener("input", () => {
+      set(Number(input.value));
+      out.textContent = `${input.value}°`;
+    });
+    input.addEventListener("change", () => setCamera(state.view.camera, false));
+    sliders.push({ sync });
+    sync();
+  };
+  slider(
+    "Tilt",
+    0,
+    70,
+    () => state.view.camera.pitch,
+    (v) => {
+      state.view = { ...state.view, camera: clampCamera({ ...state.view.camera, pitch: v }) };
+      syncStack(true);
+      redrawView();
+    },
+  );
+  slider(
+    "Turn",
+    -60,
+    60,
+    () => state.view.camera.yaw,
+    (v) => {
+      state.view = { ...state.view, camera: clampCamera({ ...state.view.camera, yaw: v }) };
+      redrawView();
+    },
+  );
+  const home = el("button", "tool", "Home", tilt);
+  home.type = "button";
+  home.title = "Back to flat (Home or H)";
+  home.setAttribute("aria-label", "Back to flat: Home or H");
+  home.addEventListener("click", () => setCamera(HOME, true));
 
   // ------------------------------------------------------------------- the time bar, replay
   const pulses: Pulse[] = [];
@@ -787,5 +985,8 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     setMoment,
     setFrom,
     togglePlay,
+    setCamera,
+    input,
+    span: fx.span,
   };
 }

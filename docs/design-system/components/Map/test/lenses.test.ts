@@ -11,6 +11,7 @@ import {
   PILL_CAP,
   pillsOf,
   restsOn,
+  standing,
   traceOf,
   wordsOf,
 } from "../src/lenses.ts";
@@ -138,7 +139,29 @@ describe("pills and the list", () => {
   });
 });
 
+describe("the time stack", () => {
+  it("stands up only what the lens lights; under everything, what moved or waits", () => {
+    const waiting = lit("waiting");
+    expect(standing(waiting, now)).toBe(waiting);
+    const up = standing(lit("everything"), now);
+    expect(up.all).toBe(false);
+    up.strength.forEach((v, i) => {
+      expect(v > 0).toBe([MOVED, WAITING, FAILED].includes(now.state[i] as number));
+    });
+  });
+});
+
 describe("nothing moves", () => {
+  it("writes the canvas's positions in one place only: when the mesh is set", () => {
+    const text = readFileSync(new URL("../src/canvas.ts", import.meta.url), "utf8");
+    const writes = text.match(/this\.positions\[[^\]]+\]\s*=[^=]/g) ?? [];
+    expect(writes).toHaveLength(3);
+    const set = text.slice(
+      text.indexOf("setMesh(mesh: Mesh)"),
+      text.indexOf("positionsChecksum(): number"),
+    );
+    expect(set.match(/this\.positions\[[^\]]+\]\s*=[^=]/g)).toHaveLength(3);
+  });
   it("leaves every position as it was after every lens", () => {
     const x = mesh.x.slice();
     const y = mesh.y.slice();

@@ -157,9 +157,10 @@ class LineLayer {
   constructor(material: ShaderMaterial, order: number) {
     this.geometry.setAttribute(
       "corner",
-      new BufferAttribute(new Float32Array([0, -1, 1, -1, 1, 1, 0, -1, 1, 1, 0, 1]), 2),
+      new BufferAttribute(new Float32Array([0, -1, 1, -1, 1, 1, 0, 1]), 2),
     );
-    this.geometry.setAttribute("position", new BufferAttribute(new Float32Array(18), 3));
+    this.geometry.setAttribute("position", new BufferAttribute(new Float32Array(12), 3));
+    this.geometry.setIndex([0, 1, 2, 0, 2, 3]);
     this.object = new ThreeMesh(this.geometry, material);
     this.object.frustumCulled = false;
     this.object.renderOrder = order;
@@ -511,6 +512,7 @@ export class MapCanvas {
       this.life.end();
       this.thread.end();
       this.stackDots.visible = false;
+      this.placeCamera();
       return;
     }
     const D = stack.days.length;
@@ -552,16 +554,43 @@ export class MapCanvas {
       const x = m.x[i] as number;
       const y = -(m.y[i] as number);
       if ((lit.strength[i] as number) > 0) {
+        // A line through the days: one stroke for each run of days in the same state.
+        let runFrom = -1;
+        let runState = ABSENT;
+        const close = (end: number) => {
+          if (runFrom >= 0 && end > runFrom) {
+            this.life.push(
+              x,
+              y,
+              z(runFrom),
+              x,
+              y,
+              z(end),
+              stateColor(t, runState),
+              1,
+              LINE_PX.life,
+            );
+          }
+        };
         for (let d = 0; d < D; d++) {
           const st = (stack.days[d] as Snapshot).state[i] as number;
-          if (st === ABSENT) continue;
+          if (st === ABSENT) {
+            close(d - 1);
+            runFrom = -1;
+            runState = ABSENT;
+            continue;
+          }
           pos.push(x, y, z(d));
           col.push(...stateColor(t, st));
           alp.push(1);
-          const next = d + 1 < D ? ((stack.days[d + 1] as Snapshot).state[i] as number) : ABSENT;
-          if (next !== ABSENT)
-            this.life.push(x, y, z(d), x, y, z(d + 1), stateColor(t, st), 1, LINE_PX.life);
+          if (st !== runState) {
+            // A run in one state ends where the next begins, so the strokes join.
+            close(d);
+            runFrom = d;
+            runState = st;
+          }
         }
+        close(D - 1);
       } else {
         const st = now.state[i] as number;
         if (st === ABSENT) continue;
@@ -597,6 +626,7 @@ export class MapCanvas {
       );
     }
     this.thread.end();
+    this.placeCamera();
   }
 
   // ------------------------------------------------------------------------------------ view
@@ -629,10 +659,12 @@ export class MapCanvas {
     const cx = (width / 2 - this.viewport.x) / k;
     const cy = (height / 2 - this.viewport.y) / k;
     const half = height / 2 / k;
-    const dist = half / Math.tan((FOV * Math.PI) / 360);
     const pitch = (this.cam.pitch * Math.PI) / 180;
-    const yaw = (this.cam.yaw * Math.PI) / 180;
     const depth = this.stack ? (this.stack.days.length - 1) * this.stack.gap : 0;
+    // Tilted, the camera draws back so the layers fit; straight above it is exactly the flat view.
+    const back = 1 + Math.sin(pitch) * (0.55 + (0.35 * depth) / Math.max(1, half * 2));
+    const dist = (half * back) / Math.tan((FOV * Math.PI) / 360);
+    const yaw = (this.cam.yaw * Math.PI) / 180;
     const pivotZ = -depth * 0.45 * Math.sin(pitch);
     const q = new Quaternion()
       .setFromAxisAngle(new Vector3(0, 0, 1), -yaw)
@@ -654,6 +686,18 @@ export class MapCanvas {
     this.edges.object.visible = !tilted && this.edges.count > 0;
     this.causes.object.visible = !tilted && this.causes.count > 0;
     this.thread.object.visible = tilted && this.thread.count > 0;
+  }
+
+  /** Where a point of the world is on the canvas, on the layer of a day (the top layer if none). */
+  projectPoint(wx: number, wy: number, day?: number): Point & { visible: boolean } {
+    const z =
+      day !== undefined && this.stack ? -(this.stack.days.length - 1 - day) * this.stack.gap : 0;
+    const v = new Vector3(wx, -wy, z).project(this.camera);
+    return {
+      x: ((v.x + 1) / 2) * this.size.width,
+      y: ((1 - v.y) / 2) * this.size.height,
+      visible: v.z > -1 && v.z < 1,
+    };
   }
 
   /** Where an item's dot is on the canvas, in CSS pixels, and whether it is in front of the camera. */

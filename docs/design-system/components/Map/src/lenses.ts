@@ -186,6 +186,20 @@ export function traceOf(events: readonly FixtureEvent[], chosen: number): Trace 
   return { event: chosen, events: ordered, items, arrows };
 }
 
+/**
+ * What stands up in the time stack. Only what the lens lights stands, so the stack is never a
+ * forest; under everything, which lights every item, what stands is what moved or waits on you.
+ */
+export function standing(lit: Lit, s: Snapshot): Lit {
+  if (!lit.all) return lit;
+  const strength = new Float32Array(lit.strength.length);
+  for (let i = 0; i < strength.length; i++) {
+    const st = s.state[i] as number;
+    if (st === MOVED || st === WAITING || st === FAILED) strength[i] = 1;
+  }
+  return { all: false, strength };
+}
+
 // ----------------------------------------------------------------------------- pills and the list
 
 /** The state's words, with a loop said in words too. */
