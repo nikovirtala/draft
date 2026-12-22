@@ -1,9 +1,19 @@
 import { MapCanvas } from "./canvas.ts";
 import { foldAll } from "./fold.ts";
+import {
+  describe,
+  LENSES,
+  type LensId,
+  lens,
+  listOf,
+  pillsOf,
+  restsOn,
+  traceOf,
+  wordsOf,
+} from "./lenses.ts";
 import { type Placed, placePills } from "./overlay.ts";
 import { readTokens, type Tokens } from "./tokens.ts";
 import {
-  ABSENT,
   type Fixture,
   KINDS,
   type Lit,
@@ -11,6 +21,7 @@ import {
   meshOf,
   type Snapshot,
   STATE_WORDS,
+  type Trace,
 } from "./types.ts";
 import {
   applyInput,
@@ -49,7 +60,17 @@ const MARKS = `<svg width="0" height="0" style="position:absolute" aria-hidden="
 <symbol id="k-bubble" viewBox="0 0 10 10"><path d="M1.5 2H8.5V6.5H5L3 8.5V6.5H1.5z"/></symbol>
 </defs></svg>`;
 
+export type ChainId = "cascade" | "lost";
+/** The events the two chains of 23 November end in, by what they say. */
+export const CHAINS: { id: ChainId; label: string; ends: string }[] = [
+  { id: "cascade", label: "A cascade: #50 merged to the issue closed", ends: "issue closed" },
+  { id: "lost", label: "An open end: 3 notes lost", ends: "3 lost" },
+];
+
 export interface AppOptions {
+  /** Whether the time bar is there, so the compare lens can be offered. */
+  time?: boolean;
+  initial?: { lens?: LensId; kind?: number; chain?: ChainId; selected?: number };
   /** Keep the drawn frame so a screenshot of the page shows the canvas. */
   keepFrame?: boolean;
   tokens?: Tokens;
@@ -62,9 +83,19 @@ export interface MapApp {
   checksum(): number;
   refresh(): void;
   state: AppState;
+  setLens(id: LensId): void;
+  /** Zoom to what the lens lights. */
+  fitLit(): void;
+  /** The lens, the kind or the chain was set on the state: redraw and say it. */
+  changed(): void;
 }
 
 export interface AppState {
+  lens: LensId;
+  /** The kind the kind lens lights: an index into `KINDS`. */
+  kind: number;
+  /** Which chain the trace lens follows. */
+  chain: ChainId;
   view: ViewState;
   selected: number | undefined;
   hover: number;
@@ -92,7 +123,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
 <div class="map-top" data-slot="top"></div>
 <div class="map-main">
   <div class="map-stage" data-slot="stage">
-    <canvas class="map-canvas" tabindex="0" role="application" aria-label="The map: one mesh of dots. Arrow keys pan, plus and minus zoom, 0 fits."></canvas>
+    <canvas class="map-canvas" tabindex="0" role="application" aria-label="The map: one mesh of dots. Arrow keys pan, plus and minus zoom, 0 fits, L zooms to what is lit."></canvas>
     <svg class="map-leaders" aria-hidden="true"></svg>
     <div class="map-pills"></div>
     <div class="map-tip" role="presentation" hidden></div>
@@ -120,8 +151,11 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
   canvas.setMesh(mesh);
 
   const state: AppState = {
+    lens: opts.initial?.lens ?? "everything",
+    kind: opts.initial?.kind ?? 2,
+    chain: opts.initial?.chain ?? "cascade",
     view: { viewport: { k: 1, x: 0, y: 0 }, camera: HOME },
-    selected: undefined,
+    selected: opts.initial?.selected,
     hover: -1,
     snapshot: foldAll(fx.events, mesh.n),
     lit: { all: true, strength: new Float32Array(mesh.n) },
@@ -137,49 +171,75 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
   };
 
   // ------------------------------------------------------------------------------ the lens
-  // Step one has the one lens, everything; the lens switch comes next.
+  const chainEvent = (id: ChainId): number => {
+    const ends = (CHAINS.find((c) => c.id === id) as (typeof CHAINS)[number]).ends;
+    return fx.events.findIndex((e) => e.label === ends);
+  };
+  let trace: Trace | undefined;
+  /** The item a lens that needs one asks about: the chosen one, else the most referred to. */
+  const subject = (): number | undefined => {
+    if (state.selected !== undefined) return state.selected;
+    let best = -1;
+    let most = -1;
+    for (let i = 0; i < mesh.n; i++) {
+      const n = restsOn(mesh, i).size;
+      if (n > most && state.snapshot.state[i] !== 0) {
+        most = n;
+        best = i;
+      }
+    }
+    return best < 0 ? undefined : best;
+  };
   const light = () => {
-    const s = state.snapshot;
-    state.lit = {
-      all: true,
-      strength: Float32Array.from(s.state, (st) => (st === ABSENT ? 0 : 1)),
-    };
+    trace = state.lens === "trace" ? traceOf(fx.events, chainEvent(state.chain)) : undefined;
+    const selected = state.lens === "rests" ? subject() : undefined;
+    state.lit = lens(state.lens, {
+      mesh,
+      snapshot: state.snapshot,
+      kind: state.kind,
+      ...(selected === undefined ? {} : { selected }),
+      ...(trace ? { trace } : {}),
+    });
+  };
+  /** The faint lines between lit neighbours: none under everything. */
+  const edgePairs = (): Uint32Array => {
+    if (state.lit.all) return new Uint32Array(0);
+    const out: number[] = [];
+    for (let r = 0; r < mesh.refs.length; r += 2) {
+      const a = mesh.refs[r] as number;
+      const b = mesh.refs[r + 1] as number;
+      if ((state.lit.strength[a] as number) > 0 && (state.lit.strength[b] as number) > 0)
+        out.push(a, b);
+    }
+    return Uint32Array.from(out);
   };
 
   // -------------------------------------------------------------------------------- pills
-  const pillItems = (): number[] => {
-    const s = state.snapshot;
-    const out: number[] = [];
-    for (let i = 0; i < mesh.n; i++) {
-      const st = s.state[i] as number;
-      if (st === 4 || st === 6 || st === 2) out.push(i);
-    }
-    out.sort(
-      (a, b) =>
-        (s.state[b] === 4 || s.state[b] === 6 ? 1 : 0) -
-          (s.state[a] === 4 || s.state[a] === 6 ? 1 : 0) ||
-        (s.changed[b] as number) - (s.changed[a] as number) ||
-        a - b,
-    );
-    return out.slice(0, 7);
-  };
-
   const mark = (kind: number): string =>
     `<svg class="kmark" width="10" height="10" aria-hidden="true"><use href="#${KIND_MARK[KINDS[kind] as string]}"/></svg>`;
+  const chip = (st: number): string =>
+    `<span class="chip ${CHIP_CLASS[st]}">${STATE_WORDS[st]}</span>`;
+  /** The state a pill names: in a trace, the state the chain's own event gave the item. */
+  const stateIn = (i: number): number => {
+    if (!trace) return state.snapshot.state[i] as number;
+    const e = [...trace.events]
+      .reverse()
+      .find((x) => (fx.events[x] as { item: number }).item === i);
+    return e === undefined
+      ? (state.snapshot.state[i] as number)
+      : (fx.events[e] as { state: number }).state;
+  };
 
   const drawOverlay = () => {
-    const items = pillItems();
+    const items = pillsOf(mesh, state.snapshot, state.lit, 7, trace);
     pillBox.replaceChildren();
     leaders.replaceChildren();
     leaders.setAttribute("width", String(size.width));
     leaders.setAttribute("height", String(size.height));
     const nodes = items.map((i) => {
       const p = el("div", "pill", "", pillBox);
-      p.innerHTML = `${mark(mesh.kind[i] as number)}<span class="pname"></span><span class="chip ${CHIP_CLASS[state.snapshot.state[i] as number]}"></span>`;
+      p.innerHTML = `${mark(mesh.kind[i] as number)}<span class="pname"></span>${chip(stateIn(i))}`;
       (p.querySelector(".pname") as HTMLElement).textContent = mesh.names[i] as string;
-      (p.querySelector(".chip") as HTMLElement).textContent = STATE_WORDS[
-        state.snapshot.state[i] as number
-      ] as string;
       p.dataset.item = String(i);
       p.style.maxWidth = "260px";
       return p;
@@ -223,37 +283,42 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       line.setAttribute("class", "leader");
       leaders.append(line);
     });
+    // A command is a cause, not an item: a small mark on the arrow it caused.
+    for (const arrow of trace?.arrows ?? []) {
+      if (!arrow.command) continue;
+      const to = canvas.project(arrow.to);
+      const from = arrow.from < 0 ? null : canvas.project(arrow.from);
+      if (!to) continue;
+      const x = from ? (from.x + to.x) / 2 : to.x - 13;
+      const y = from ? (from.y + to.y) / 2 : to.y - 7;
+      const m = el("span", "cmd", "›", pillBox);
+      m.style.left = `${x - 8}px`;
+      m.style.top = `${y - 8}px`;
+      m.title = arrow.command;
+      m.setAttribute("role", "img");
+      m.setAttribute("aria-label", `command: ${arrow.command.replace("› ", "")}`);
+    }
   };
 
   // --------------------------------------------------------------------------------- the list
   const ROW_CAP = 200;
   const drawList = () => {
-    const band = mesh.height / 18;
-    const idx: number[] = [];
-    for (let i = 0; i < mesh.n; i++) if ((state.lit.strength[i] as number) > 0) idx.push(i);
-    idx.sort(
-      (a, b) =>
-        Math.floor((mesh.y[a] as number) / band) - Math.floor((mesh.y[b] as number) / band) ||
-        (mesh.x[a] as number) - (mesh.x[b] as number) ||
-        a - b,
-    );
-    summary.textContent = `${idx.length} of ${mesh.n} items lit`;
+    const rows = listOf(mesh, state.snapshot, state.lit);
+    const cmds = (trace?.arrows ?? []).filter((a) => a.command).map((a) => a.command as string);
+    summary.textContent = `${rows.length} of ${mesh.n} items lit${cmds.length ? `; commands on the way: ${[...new Set(cmds)].join(", ")}` : ""}`;
     rowsEl.replaceChildren();
-    for (const i of idx.slice(0, ROW_CAP)) {
+    for (const r of rows.slice(0, ROW_CAP)) {
       const li = el("li", "", "", rowsEl);
       const b = el("button", "row", "", li);
       b.type = "button";
-      b.dataset.item = String(i);
-      b.innerHTML = `${mark(mesh.kind[i] as number)}<span class="rname"></span><span class="chip ${CHIP_CLASS[state.snapshot.state[i] as number]}"></span>`;
-      (b.querySelector(".rname") as HTMLElement).textContent = mesh.names[i] as string;
-      (b.querySelector(".chip") as HTMLElement).textContent = STATE_WORDS[
-        state.snapshot.state[i] as number
-      ] as string;
-      if (state.selected === i) b.setAttribute("aria-pressed", "true");
-      else b.setAttribute("aria-pressed", "false");
+      b.dataset.item = String(r.index);
+      b.innerHTML = `${mark(mesh.kind[r.index] as number)}<span class="rname"></span>${chip(stateIn(r.index))}`;
+      (b.querySelector(".rname") as HTMLElement).textContent = r.name;
+      b.title = `${r.name}: ${wordsOf(r.state, r.loop)}`;
+      b.setAttribute("aria-pressed", state.selected === r.index ? "true" : "false");
     }
-    if (idx.length > ROW_CAP) {
-      const li = el("li", "more", `and ${idx.length - ROW_CAP} more`, rowsEl);
+    if (rows.length > ROW_CAP) {
+      const li = el("li", "more", `and ${rows.length - ROW_CAP} more`, rowsEl);
       li.setAttribute("aria-hidden", "true");
     }
   };
@@ -266,7 +331,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       lit: state.lit,
       ...(state.selected === undefined ? {} : { selected: state.selected }),
     });
-    canvas.setLines({});
+    canvas.setLines({ edges: edgePairs(), ...(trace ? { trace } : {}) });
   };
   const redrawView = () => {
     canvas.setView(state.view.viewport, state.view.camera);
@@ -300,6 +365,22 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
   toolButton("Zoom in", "+", () => input({ type: "zoom", factor: 1.25 }));
   toolButton("Zoom out", "−", () => input({ type: "zoom", factor: 1 / 1.25 }));
   toolButton("Fit the whole mesh", "Fit", () => input({ type: "fit" }));
+  /** Brings what the lens lights into view. An action of the person's, never a side effect. */
+  const fitLit = () => {
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let i = 0; i < mesh.n; i++) {
+      if ((state.lit.strength[i] as number) > 0) {
+        xs.push(mesh.x[i] as number);
+        ys.push(mesh.y[i] as number);
+      }
+    }
+    if (xs.length === 0) return;
+    state.view = { ...state.view, viewport: fit(boundsOf(xs, ys), size, 110) };
+    userMoved = true;
+    redrawView();
+  };
+  toolButton("Zoom to what is lit (L)", "Lit", fitLit);
 
   const local = (e: { clientX: number; clientY: number }): Point => {
     const r = canvasEl.getBoundingClientRect();
@@ -367,11 +448,107 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       );
   });
   canvasEl.addEventListener("keydown", (e) => {
+    if (e.key.toLowerCase() === "l" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      fitLit();
+      return;
+    }
     const i = keyInput(e);
     if (!i) return;
     e.preventDefault();
     input(i);
   });
+
+  // ----------------------------------------------------------------------------- the lenses
+  const top = root.querySelector<HTMLElement>("[data-slot=top]") as HTMLElement;
+  interface Radio {
+    el: HTMLElement;
+    update(): void;
+  }
+  const radio = (
+    label: string,
+    options: readonly { id: string; label: string }[],
+    current: () => string,
+    pick: (id: string) => void,
+  ): Radio => {
+    const group = el("div", "seg", "", top);
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-label", label);
+    const buttons = options.map((o) => {
+      const b = el("button", "", o.label, group);
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.dataset.id = o.id;
+      b.addEventListener("click", () => pick(o.id));
+      return b;
+    });
+    group.addEventListener("keydown", (e) => {
+      const step =
+        e.key === "ArrowRight" || e.key === "ArrowDown"
+          ? 1
+          : e.key === "ArrowLeft" || e.key === "ArrowUp"
+            ? -1
+            : 0;
+      if (!step) return;
+      e.preventDefault();
+      const at = options.findIndex((o) => o.id === current());
+      const next = options[
+        (at + step + options.length) % options.length
+      ] as (typeof options)[number];
+      pick(next.id);
+      buttons.find((b) => b.dataset.id === next.id)?.focus();
+    });
+    const update = () => {
+      for (const b of buttons) {
+        const on = b.dataset.id === current();
+        b.setAttribute("aria-checked", String(on));
+        b.tabIndex = on ? 0 : -1;
+      }
+    };
+    update();
+    return { el: group, update };
+  };
+  const lensOptions = LENSES.filter((l) => l.id !== "compare" || opts.time);
+  const lensBar = radio(
+    "Lens",
+    lensOptions,
+    () => state.lens,
+    (id) => setLens(id as LensId),
+  );
+  const kindBar = radio(
+    "Kind",
+    KINDS.map((k, i) => ({ id: String(i), label: `${k}s` })),
+    () => String(state.kind),
+    (id) => {
+      state.kind = Number(id);
+      changed();
+    },
+  );
+  const chainBar = radio(
+    "Which chain",
+    CHAINS,
+    () => state.chain,
+    (id) => {
+      state.chain = id as ChainId;
+      changed();
+    },
+  );
+  const showBars = () => {
+    kindBar.el.hidden = state.lens !== "kind";
+    chainBar.el.hidden = state.lens !== "trace";
+    for (const b of [lensBar, kindBar, chainBar]) b.update();
+  };
+  /** The lens, the kind or the chain changed: redraw, and say it. */
+  const changed = () => {
+    showBars();
+    refresh();
+    say(describe(state.lens, state.lit, mesh, state.kind));
+  };
+  function setLens(id: LensId) {
+    state.lens = id;
+    changed();
+  }
+  showBars();
 
   // ---------------------------------------------------------------------------- selection
   function select(i: number | undefined) {
@@ -400,5 +577,14 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
   onResize();
   refresh();
 
-  return { canvas, mesh, checksum: () => canvas.positionsChecksum(), refresh, state };
+  return {
+    canvas,
+    mesh,
+    checksum: () => canvas.positionsChecksum(),
+    refresh,
+    state,
+    setLens,
+    changed,
+    fitLit,
+  };
 }

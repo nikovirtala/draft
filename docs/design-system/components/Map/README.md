@@ -25,3 +25,18 @@ The build writes `dist/map.js` (three.js and the preview's code, one file, so th
 ## Keys
 
 Every pointer action has a key. On the canvas: the arrow keys pan (Shift: further), `+` and `-` zoom, `0` fits.
+
+## Lenses
+
+A lens lights the dots that answer it at full strength whatever their state, fades the rest to 25% of their own strength and lifts the lit items that moved or wait on you into pills (at most 7). Nothing is removed and nothing moves. Under a lens, lit neighbours are joined by `edge` lines at 0.75px; under everything there are none.
+
+Each lens is a pure function from a snapshot to the lit set (`src/lenses.ts`), so the app reuses them as they are:
+
+- **Everything**, **Waiting on me** (a failure waits too), **Moving**, **Open loops**.
+- **One kind**, with a second switch for the kind.
+- **What rests on it**: what refers to the chosen item, then to those, each hop fainter. Without a chosen item it takes the most referred to.
+- **Why it moved**: the chain of one event, back to its root and forward to its last effect. Its dots are lit, a `moved-mark` arrow, 1.6px, runs along each recorded cause, and each dot has a pill with its name and the state its event gave it. A command is a cause, not an item: it is the small `›` mark on the arrow it caused (on the dot, when it has no earlier event). Two chains of 23 November are on the second switch. Full cards stay in the [Chain](../Chain/README.md) preview.
+
+The list beside the canvas holds what the lens lights in reading order (top to bottom in bands, then left to right), each row a button that chooses its item. Changing the lens is announced in a live region.
+
+On the canvas, `L` (or the Lit button) zooms to what is lit. That is the person's action; a lens never moves the view.

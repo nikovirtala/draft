@@ -1,5 +1,6 @@
 import fixtureJson from "../fixture.json";
-import { type MapApp, mountMap } from "./app.ts";
+import { type ChainId, type MapApp, mountMap } from "./app.ts";
+import type { LensId } from "./lenses.ts";
 import type { Fixture } from "./types.ts";
 
 /** The preview page's entry: reads the page's options, mounts the map and hands it to scripts. */
@@ -12,7 +13,19 @@ declare global {
 const root = document.getElementById("map-root");
 if (root) {
   const q = new URLSearchParams(location.search);
-  const app = mountMap(root, fixtureJson as unknown as Fixture, { keepFrame: true });
+  const lens = q.get("lens") as LensId | null;
+  const kind = q.get("kind");
+  const chain = q.get("chain") as ChainId | null;
+  const app = mountMap(root, fixtureJson as unknown as Fixture, {
+    keepFrame: true,
+    initial: {
+      ...(lens ? { lens } : {}),
+      ...(kind ? { kind: Number(kind) } : {}),
+      ...(chain ? { chain } : {}),
+    },
+  });
+  app.changed();
+  if (q.get("focus") === "lit") app.fitLit();
   window.__map = app;
   document.documentElement.dataset.ready = q.get("capture") ? "capture" : "ready";
 }
