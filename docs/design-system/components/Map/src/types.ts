@@ -130,6 +130,17 @@ export interface Arrow {
   command?: string;
 }
 
+export interface Trace {
+  /** The chosen event. */
+  event: number;
+  /** The events of the chain, back to its roots and forward to its last effects, in order. */
+  events: number[];
+  /** The items they happen to, in the order they first happen. */
+  items: number[];
+  /** One arrow along each recorded cause between two items; a command marks the arrow it caused. */
+  arrows: Arrow[];
+}
+
 export const stateCode = (ch: string): number => (ch.charCodeAt(0) - 48) % 7;
 export const loopCode = (ch: string): number => Math.floor((ch.charCodeAt(0) - 48) / 7);
 export const packCode = (state: number, loop: number): string =>

@@ -1,0 +1,62 @@
+<!-- @dsCard group="Map" height=980 subtitle="The map that runs: zoom, lenses, replay, compare and the time stack" -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>The map, interactive</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="dist/tokens.css">
+<style>
+body{margin:0;font-family:var(--font-sans);background:var(--page);color:var(--text);font-size:13px}
+button{font:inherit;color:inherit}
+.chip{display:inline-flex;align-items:center;gap:var(--space-1);font-size:12.5px;line-height:1;font-weight:500;padding:5px var(--space-3);border-radius:var(--radius-chip);border:1px solid transparent;white-space:nowrap}
+.moved{background:var(--moved-fill);color:var(--moved-strong)}
+.done{background:var(--done-fill);color:var(--done-word)}
+.review{background:var(--review-fill);color:var(--review-word)}
+.waiting{background:var(--waiting-fill);color:var(--waiting-word)}
+.failed{background:var(--waiting-fill);color:var(--waiting-word);border:var(--hairline-dashed) dashed var(--waiting-mark)}
+.idle{background:transparent;color:var(--muted);border:var(--hairline) solid var(--idle-line)}
+.kmark,.kmark use{fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;stroke-linecap:round}
+.map{box-sizing:border-box;padding:16px;max-width:1000px;margin:0 auto}
+.map h1{margin:0 0 4px;font-size:14px;line-height:20px;font-weight:600;color:var(--ink)}
+.map .lede{margin:0 0 12px;color:var(--muted);font-size:12px;line-height:16px;max-width:720px}
+.map-top{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}
+.map-main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px}
+.map-stage{position:relative;height:440px;background:var(--raised);border:var(--hairline) solid var(--line-strong);border-radius:var(--radius-card);overflow:hidden}
+.map-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.map-canvas:focus-visible{outline:1.5px solid var(--moved-mark);outline-offset:-3px}
+.map-leaders{position:absolute;left:0;top:0;pointer-events:none}
+.leader{stroke:var(--line-strong);stroke-width:var(--hairline)}
+.map-pills{position:absolute;inset:0;pointer-events:none}
+.pill{position:absolute;display:flex;align-items:center;gap:var(--space-2);padding:4px 4px 4px 10px;background:var(--raised);border:var(--hairline) solid var(--line-strong);border-radius:var(--radius-chip);white-space:nowrap;box-sizing:border-box}
+.pill .pname{font-size:12.5px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.pill .chip{flex:none}
+.map-tip{position:absolute;pointer-events:none;padding:4px 8px;background:var(--raised);border:var(--hairline) solid var(--line-strong);border-radius:var(--radius-chip);font-size:12px;color:var(--ink);max-width:280px}
+.map-tools{position:absolute;left:10px;bottom:10px;display:flex;gap:4px}
+.tool{padding:5px 9px;min-width:30px;background:var(--raised);border:var(--hairline) solid var(--line-strong);border-radius:var(--radius-chip);color:var(--ink);font-weight:500;font-size:12.5px;line-height:1;cursor:pointer}
+.tool:hover{background:var(--moved-fill)}
+.map-list{height:440px;box-sizing:border-box;background:var(--surface);border:var(--hairline) solid var(--line);border-radius:var(--radius-card);display:flex;flex-direction:column;min-height:0}
+.map-summary{margin:0;padding:10px 12px 6px;font-size:12px;line-height:16px;color:var(--muted)}
+.map-rows{list-style:none;margin:0;padding:0 6px 8px;overflow:auto;flex:1;min-height:0}
+.map-rows li.more{padding:6px 8px;font-size:12px;color:var(--muted)}
+.row{display:flex;align-items:center;gap:var(--space-2);width:100%;padding:5px 6px;border:0;border-radius:var(--radius-chip);background:transparent;text-align:left;cursor:pointer;color:var(--ink)}
+.row:hover{background:var(--moved-fill)}
+.row[aria-pressed=true]{background:var(--moved-selected)}
+.row .rname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:500}
+.row .chip{padding:4px 7px;font-size:12px;flex:none}
+button:focus-visible{outline:1.5px solid var(--moved-mark);outline-offset:1px}
+.map-legend{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 0 4px;font-size:12px;color:var(--muted);align-items:center}
+.map-legend svg{vertical-align:middle;margin-right:5px}
+.dot-moved{fill:var(--moved-mark)}.dot-waiting{fill:var(--waiting-mark)}.dot-review{fill:var(--review-mark)}
+.dot-settled{fill:var(--done-mark);opacity:.4}.dot-idle{fill:var(--idle-line);opacity:.4}
+.map-announce{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
+.map-missing{padding:16px;color:var(--waiting-word)}
+@media (max-width:900px){.map-main{grid-template-columns:minmax(0,1fr)}.map-stage{height:380px}.map-list{height:260px}}
+</style></head>
+<body>
+<main class="map">
+<h1>The map</h1>
+<p class="lede">One mesh of draft's own work, on a canvas. Drag to pan, scroll to zoom about the pointer, Fit to see it all; the list beside it says what the canvas shows.</p>
+<div id="map-root"><p class="map-missing">The preview's script is not built. Run <code>pnpm --filter @nikovirtala/draft-desktop map:build</code> and reload.</p></div>
+</main>
+<script src="dist/map.js"></script>
+</body>
+</html>
