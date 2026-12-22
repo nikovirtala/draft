@@ -16,7 +16,8 @@
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "palette:sync": "node scripts/sync-palette.ts"
+    "palette:sync": "node scripts/sync-palette.ts",
+    "map:fixture": "node scripts/map-fixture.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.15.0",
@@ -46,6 +47,7 @@
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
     "remark-gfm": "4.0.1",
-    "vite": "8.4.5"
+    "vite": "8.4.5",
+    "yaml": "2.9.1"
   }
 }
