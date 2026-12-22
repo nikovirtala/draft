@@ -1,0 +1,16 @@
+envelope: ledger/v1
+kind: decision
+schema: decision/v1
+id: 01MAFTV503N4XC15794XHBBY4A
+subject: c3z9xjc7
+type: scoped
+at: 2026-12-22T21:34:42Z
+actor:
+  kind: agent
+  name: kiro
+  email: null
+  agent: kiro
+  on_behalf_of: 244629292+kiro-agent@users.noreply.github.com
+data:
+  set:
+    - docs/design-system/components/Map/**
