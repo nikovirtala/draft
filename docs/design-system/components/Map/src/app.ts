@@ -1,5 +1,5 @@
 import { MapCanvas } from "./canvas.ts";
-import { foldAll } from "./fold.ts";
+import { buildKeyframes, countAt, foldAll, foldFrom } from "./fold.ts";
 import {
   describe,
   LENSES,
@@ -7,11 +7,21 @@ import {
   lens,
   listOf,
   pillsOf,
-  restsOn,
   traceOf,
   wordsOf,
 } from "./lenses.ts";
+import {
+  browserClock,
+  type Clock,
+  logAdvance,
+  type Pulse,
+  prefersReducedMotion,
+  pulseState,
+  type Speed,
+  stepHold,
+} from "./motion.ts";
 import { type Placed, placePills } from "./overlay.ts";
+import { momentWords, mountTimeBar, startOfDay } from "./timebar.ts";
 import { readTokens, type Tokens } from "./tokens.ts";
 import {
   type Fixture,
@@ -70,7 +80,15 @@ export const CHAINS: { id: ChainId; label: string; ends: string }[] = [
 export interface AppOptions {
   /** Whether the time bar is there, so the compare lens can be offered. */
   time?: boolean;
-  initial?: { lens?: LensId; kind?: number; chain?: ChainId; selected?: number };
+  clock?: Clock;
+  initial?: {
+    lens?: LensId;
+    kind?: number;
+    chain?: ChainId;
+    selected?: number;
+    at?: number;
+    from?: number;
+  };
   /** Keep the drawn frame so a screenshot of the page shows the canvas. */
   keepFrame?: boolean;
   tokens?: Tokens;
@@ -86,6 +104,9 @@ export interface MapApp {
   setLens(id: LensId): void;
   /** Zoom to what the lens lights. */
   fitLit(): void;
+  setMoment(t: number, final: boolean): void;
+  setFrom(t: number, final: boolean): void;
+  togglePlay(): void;
   /** The lens, the kind or the chain was set on the state: redraw and say it. */
   changed(): void;
 }
@@ -96,6 +117,12 @@ export interface AppState {
   kind: number;
   /** Which chain the trace lens follows. */
   chain: ChainId;
+  /** The moment shown, in milliseconds; the span's end is now (live). */
+  at: number;
+  /** Compare: the earlier moment. */
+  from: number;
+  playing: boolean;
+  speed: Speed;
   view: ViewState;
   selected: number | undefined;
   hover: number;
@@ -154,12 +181,20 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     lens: opts.initial?.lens ?? "everything",
     kind: opts.initial?.kind ?? 2,
     chain: opts.initial?.chain ?? "cascade",
+    at: opts.initial?.at ?? fx.span.to,
+    from: opts.initial?.from ?? startOfDay(Date.UTC(2026, 10, 23, 12), fx.utcOffsetMinutes),
+    playing: false,
+    speed: 100,
     view: { viewport: { k: 1, x: 0, y: 0 }, camera: HOME },
     selected: opts.initial?.selected,
     hover: -1,
-    snapshot: foldAll(fx.events, mesh.n),
+    snapshot: foldAll(fx.events, mesh.n, countAt(fx.events, opts.initial?.at ?? fx.span.to)),
     lit: { all: true, strength: new Float32Array(mesh.n) },
   };
+  const keys = buildKeyframes(fx.events, mesh.n);
+  const withTime = opts.time ?? true;
+  const clock = opts.clock ?? browserClock;
+  let before = foldFrom(keys, fx.events, countAt(fx.events, state.from));
   let size = { width: 640, height: 420 };
   let fitted: Viewport = state.view.viewport;
   let userMoved = false;
@@ -177,19 +212,14 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
   };
   let trace: Trace | undefined;
   /** The item a lens that needs one asks about: the chosen one, else the most referred to. */
-  const subject = (): number | undefined => {
-    if (state.selected !== undefined) return state.selected;
-    let best = -1;
-    let most = -1;
-    for (let i = 0; i < mesh.n; i++) {
-      const n = restsOn(mesh, i).size;
-      if (n > most && state.snapshot.state[i] !== 0) {
-        most = n;
-        best = i;
-      }
-    }
-    return best < 0 ? undefined : best;
-  };
+  const referrers = new Uint32Array(mesh.n);
+  for (let r = 1; r < mesh.refs.length; r += 2)
+    referrers[mesh.refs[r] as number] = (referrers[mesh.refs[r] as number] as number) + 1;
+  const mostReferred = referrers.reduce(
+    (best, n, i) => (n > (referrers[best] as number) ? i : best),
+    0,
+  );
+  const subject = (): number | undefined => state.selected ?? mostReferred;
   const light = () => {
     trace = state.lens === "trace" ? traceOf(fx.events, chainEvent(state.chain)) : undefined;
     const selected = state.lens === "rests" ? subject() : undefined;
@@ -199,6 +229,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       kind: state.kind,
       ...(selected === undefined ? {} : { selected }),
       ...(trace ? { trace } : {}),
+      ...(state.lens === "compare" ? { before } : {}),
     });
   };
   /** The faint lines between lit neighbours: none under everything. */
@@ -303,7 +334,12 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
   // --------------------------------------------------------------------------------- the list
   const ROW_CAP = 200;
   const drawList = () => {
-    const rows = listOf(mesh, state.snapshot, state.lit);
+    const rows = listOf(
+      mesh,
+      state.snapshot,
+      state.lit,
+      state.lens === "compare" ? before : undefined,
+    );
     const cmds = (trace?.arrows ?? []).filter((a) => a.command).map((a) => a.command as string);
     summary.textContent = `${rows.length} of ${mesh.n} items lit${cmds.length ? `; commands on the way: ${[...new Set(cmds)].join(", ")}` : ""}`;
     rowsEl.replaceChildren();
@@ -315,6 +351,14 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       b.innerHTML = `${mark(mesh.kind[r.index] as number)}<span class="rname"></span>${chip(stateIn(r.index))}`;
       (b.querySelector(".rname") as HTMLElement).textContent = r.name;
       b.title = `${r.name}: ${wordsOf(r.state, r.loop)}`;
+      if (r.was !== undefined) {
+        const was = el("span", "was", `was ${STATE_WORDS[r.was]}`, b);
+        was.setAttribute("aria-hidden", "true");
+        b.setAttribute(
+          "aria-label",
+          `${r.name}: was ${STATE_WORDS[r.was]}, now ${STATE_WORDS[r.state]}`,
+        );
+      }
       b.setAttribute("aria-pressed", state.selected === r.index ? "true" : "false");
     }
     if (rows.length > ROW_CAP) {
@@ -331,7 +375,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       lit: state.lit,
       ...(state.selected === undefined ? {} : { selected: state.selected }),
     });
-    canvas.setLines({ edges: edgePairs(), ...(trace ? { trace } : {}) });
+    canvas.setLines({ edges: edgePairs(), ...(trace ? { trace } : {}), pulses: livePulses() });
   };
   const redrawView = () => {
     canvas.setView(state.view.viewport, state.view.camera);
@@ -448,6 +492,11 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       );
   });
   canvasEl.addEventListener("keydown", (e) => {
+    if (e.key === " " && withTime) {
+      e.preventDefault();
+      togglePlay();
+      return;
+    }
     if (e.key.toLowerCase() === "l" && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       fitLit();
@@ -508,7 +557,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     update();
     return { el: group, update };
   };
-  const lensOptions = LENSES.filter((l) => l.id !== "compare" || opts.time);
+  const lensOptions = LENSES.filter((l) => l.id !== "compare" || withTime);
   const lensBar = radio(
     "Lens",
     lensOptions,
@@ -542,6 +591,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
   const changed = () => {
     showBars();
     refresh();
+    timeBar?.update();
     say(describe(state.lens, state.lit, mesh, state.kind));
   };
   function setLens(id: LensId) {
@@ -549,6 +599,154 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     changed();
   }
   showBars();
+
+  // ------------------------------------------------------------------- the time bar, replay
+  const pulses: Pulse[] = [];
+  function livePulses() {
+    const t = clock.now();
+    const out: { from: number; to: number; progress: number; alpha: number }[] = [];
+    for (let i = pulses.length - 1; i >= 0; i--) {
+      const p = pulses[i] as Pulse;
+      const st = pulseState(p, t);
+      if (st) out.push({ from: p.from, to: p.to, ...st });
+      else if (t - p.born > 1300) pulses.splice(i, 1);
+    }
+    return out;
+  }
+  /** A pulse runs along each causal edge that an event of the last step completed. */
+  const addPulses = (prev: number, next: number) => {
+    const reduced = prefersReducedMotion();
+    const t = clock.now();
+    for (let e = Math.max(prev, next - 40); e < next; e++) {
+      const ev = fx.events[e];
+      if (!ev || ev.item < 0) continue;
+      for (const c of ev.causes) {
+        let from = (fx.events[c] as { item: number }).item;
+        if (from < 0) {
+          // A command is a cause, not an item: the pulse runs from where the command came from.
+          const cc = (fx.events[c] as { causes: number[] }).causes[0];
+          from = cc === undefined ? -1 : (fx.events[cc] as { item: number }).item;
+        }
+        if (from >= 0 && from !== ev.item) pulses.push({ from, to: ev.item, born: t, reduced });
+      }
+    }
+  };
+  let lastDom = 0;
+  const redrawMoment = (final: boolean) => {
+    redrawDots();
+    canvas.setView(state.view.viewport, state.view.camera);
+    canvas.render();
+    const t = clock.now();
+    if (final || t - lastDom > 220) {
+      drawOverlay();
+      drawList();
+      lastDom = t;
+    }
+    timeBar?.update();
+  };
+  const sayMoment = () => {
+    say(
+      `${momentWords(state.at, fx.utcOffsetMinutes)}${state.at >= fx.span.to ? ", now" : ""}. ${describe(state.lens, state.lit, mesh, state.kind)}`,
+    );
+  };
+  /** Sets the moment: the mesh is the log folded up to it. Dots appear and recolour, none moves. */
+  function setMoment(t: number, final: boolean) {
+    const prev = state.snapshot.events;
+    state.at = Math.max(fx.span.from, Math.min(fx.span.to, t));
+    foldFrom(keys, fx.events, countAt(fx.events, state.at), state.snapshot);
+    if (state.playing && final) pause();
+    addPulses(prev, state.snapshot.events);
+    redrawMoment(final);
+    if (final) sayMoment();
+    ensureLoop();
+  }
+  function setFrom(t: number, final: boolean) {
+    state.from = Math.max(fx.span.from, Math.min(fx.span.to, t));
+    before = foldFrom(keys, fx.events, countAt(fx.events, state.from));
+    redrawMoment(final);
+    if (final)
+      say(
+        `Comparing since ${momentWords(state.from, fx.utcOffsetMinutes)}. ${describe(state.lens, state.lit, mesh, state.kind)}`,
+      );
+  }
+  let raf = 0;
+  let last = 0;
+  let held = 0;
+  const ensureLoop = () => {
+    if (raf || !(state.playing || pulses.length)) return;
+    last = clock.now();
+    raf = clock.request(frame);
+  };
+  function frame(ts: number) {
+    raf = 0;
+    const dt = Math.min(100, ts - last);
+    last = ts;
+    if (state.playing) {
+      const prev = state.snapshot.events;
+      if (prefersReducedMotion()) {
+        // Replay steps from event to event, holding each a moment.
+        held += dt;
+        if (held >= stepHold(state.speed)) {
+          held = 0;
+          const next = fx.events[state.snapshot.events];
+          state.at = next ? next.t : fx.span.to;
+        }
+      } else {
+        state.at = Math.min(fx.span.to, state.at + logAdvance(dt, state.speed));
+      }
+      foldFrom(keys, fx.events, countAt(fx.events, state.at), state.snapshot);
+      addPulses(prev, state.snapshot.events);
+      if (state.at >= fx.span.to) pause(false);
+    }
+    redrawMoment(false);
+    if (!state.playing && !livePulses().length) {
+      redrawMoment(true);
+      return;
+    }
+    ensureLoop();
+  }
+  function pause(final = true) {
+    if (!state.playing) return;
+    state.playing = false;
+    timeBar?.update();
+    if (final) sayMoment();
+  }
+  function togglePlay() {
+    if (state.playing) {
+      pause();
+      return;
+    }
+    if (state.at >= fx.span.to) {
+      state.at = fx.span.from;
+      foldFrom(keys, fx.events, 0, state.snapshot);
+    }
+    state.playing = true;
+    held = 0;
+    say("Replay playing.");
+    timeBar?.update();
+    ensureLoop();
+  }
+  const timeBar = withTime
+    ? mountTimeBar(root.querySelector<HTMLElement>("[data-slot=under]") as HTMLElement, {
+        events: fx.events,
+        span: fx.span,
+        utcOffsetMinutes: fx.utcOffsetMinutes,
+        compare: () => state.lens === "compare",
+        moment: () => state.at,
+        from: () => state.from,
+        setMoment,
+        setFrom,
+        playing: () => state.playing,
+        speed: () => state.speed,
+        togglePlay,
+        setSpeed: (sp) => {
+          state.speed = sp;
+          timeBar?.update();
+          say(`Replay speed ${sp}x.`);
+        },
+        goLive: () => setMoment(fx.span.to, true),
+      })
+    : undefined;
 
   // ---------------------------------------------------------------------------- selection
   function select(i: number | undefined) {
@@ -586,5 +784,8 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     setLens,
     changed,
     fitLit,
+    setMoment,
+    setFrom,
+    togglePlay,
   };
 }

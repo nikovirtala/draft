@@ -15,6 +15,9 @@ if (root) {
   const q = new URLSearchParams(location.search);
   const lens = q.get("lens") as LensId | null;
   const kind = q.get("kind");
+  const when = (v: string | null) => (v ? Date.parse(v) : undefined);
+  const at = when(q.get("at"));
+  const from = when(q.get("from"));
   const chain = q.get("chain") as ChainId | null;
   const app = mountMap(root, fixtureJson as unknown as Fixture, {
     keepFrame: true,
@@ -22,6 +25,8 @@ if (root) {
       ...(lens ? { lens } : {}),
       ...(kind ? { kind: Number(kind) } : {}),
       ...(chain ? { chain } : {}),
+      ...(at ? { at } : {}),
+      ...(from ? { from } : {}),
     },
   });
   app.changed();

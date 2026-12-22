@@ -40,3 +40,12 @@ Each lens is a pure function from a snapshot to the lit set (`src/lenses.ts`), s
 The list beside the canvas holds what the lens lights in reading order (top to bottom in bands, then left to right), each row a button that chooses its item. Changing the lens is announced in a live region.
 
 On the canvas, `L` (or the Lit button) zooms to what is lit. That is the person's action; a lens never moves the view.
+
+## The time bar
+
+A strip under the canvas on `surface`: how much happened when as `edge` ticks, now at the right, the chosen moment a `moved-mark` line with its time in words, a span a `moved-fill` band. It is a slider that says its moment in words (`aria-valuetext`). Keys on it: the arrows move one event (Shift: ten), Page Up and Page Down one day, Home and End the first moment and now, Space plays and pauses (also on the canvas). **Now** goes back to live. Play is the one primary button.
+
+- **Replay** folds the log up to the moment: dots appear and recolour at their places, none moves. The speeds are 1x, 10x and 100x of the log's own time compressed (300 log seconds for each second at 1x), so a week plays in about 20 s at 100x. Each causal step runs a `moved-mark` pulse along its edge, fading over 1.2 s. The mesh at a moment is folded from the nearest cached snapshot (a keyframe every 256 events); the fixture also keeps the mesh after every event, and a test checks the two against each other.
+- **Compare** takes a second moment (the handle on the strip; the default is the start of Monday 23 November) and lights what is new, what moved and what closed between the two. A dot that changed has a ring in its earlier state's colour, and its row in the list says what it was.
+- **Reduced motion.** `prefersReducedMotion` asks `matchMedia('(prefers-reduced-motion: reduce)')`, the one question every animation asks. Under it replay steps from event to event and a pulse is a 300 ms highlight of the whole edge. `src/motion.ts` is the only file that asks for an animation frame; a test fails otherwise.
+- A frame is drawn only when something changed.
