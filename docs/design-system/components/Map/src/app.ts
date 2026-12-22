@@ -224,7 +224,9 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
   // ------------------------------------------------------------------------------ the lens
   const chainEvent = (id: ChainId): number => {
     const ends = (CHAINS.find((c) => c.id === id) as (typeof CHAINS)[number]).ends;
-    return fx.events.findIndex((e) => e.label === ends);
+    const at = fx.events.findIndex((e) => e.label === ends);
+    // A context without the two chains (the synthetic one) follows its last recorded cause.
+    return at >= 0 ? at : fx.events.findLastIndex((e) => e.causes.length > 0);
   };
   let trace: Trace | undefined;
   /** The item a lens that needs one asks about: the chosen one, else the most referred to. */
