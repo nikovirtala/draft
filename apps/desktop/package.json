@@ -18,7 +18,9 @@
     "test:e2e": "playwright test",
     "palette:sync": "node scripts/sync-palette.ts",
     "map:fixture": "node scripts/map-fixture.ts",
-    "map:build": "node scripts/map-build.ts"
+    "map:build": "node scripts/map-build.ts",
+    "map:shots": "node scripts/map-shots.ts",
+    "map:measure": "node scripts/map-measure.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.15.0",

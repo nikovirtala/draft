@@ -6,23 +6,32 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { build } from "vite";
+import { build as viteBuild } from "vite";
 import { rootBlock } from "../src/shared/palette.ts";
 
 const dir = fileURLToPath(new URL("../../../docs/design-system/components/Map/", import.meta.url));
-mkdirSync(`${dir}dist`, { recursive: true });
-writeFileSync(`${dir}dist/tokens.css`, `:root {\n${rootBlock()}\n}\n`);
-await build({
-  root: dir,
-  logLevel: "warn",
-  configFile: false,
-  build: {
-    outDir: "dist",
-    emptyOutDir: false,
-    minify: true,
-    sourcemap: false,
-    target: "es2022",
-    lib: { entry: "src/preview.ts", formats: ["iife"], name: "DraftMap", fileName: () => "map.js" },
-  },
-});
-console.log(`built ${dir}dist/map.js`);
+export async function buildPreview(): Promise<void> {
+  mkdirSync(`${dir}dist`, { recursive: true });
+  writeFileSync(`${dir}dist/tokens.css`, `:root {\n${rootBlock()}\n}\n`);
+  await viteBuild({
+    root: dir,
+    logLevel: "warn",
+    configFile: false,
+    build: {
+      outDir: "dist",
+      emptyOutDir: false,
+      minify: true,
+      sourcemap: false,
+      target: "es2022",
+      lib: {
+        entry: "src/preview.ts",
+        formats: ["iife"],
+        name: "DraftMap",
+        fileName: () => "map.js",
+      },
+    },
+  });
+  console.log(`built ${dir}dist/map.js`);
+}
+
+if (import.meta.main) await buildPreview();

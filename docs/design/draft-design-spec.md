@@ -257,6 +257,12 @@ Answers to earlier questions, with the reason, so later work does not reopen the
     - The **focus** check presses the mouse on each element Tab reached and releases it elsewhere, so nothing is activated. Text fields are left out of that half: see Open questions.
     - A diagram that is drawing or did not render lost the `pending` chip class it had borrowed, which gave the whole figure the waiting fill; it is plain, with its source and, on failure, the caption. How it should say a failure is an open question.
 11. **2026-11-24, this PR: the footer stays on the page.** Drawn both ways in the Frame preview, the footer on `page` with a hairline above it looked better than a band on `titlebar`, so the code stays and `titlebar` is the title bar's alone (D6).
+12. **2026-12-22, this PR: the map's canvas is three.js on WebGL2, and its text is DOM.** ADR c3z9xjc7 records it with deck.gl and plain WebGL2 as the alternatives. Pills, day labels and command marks are elements over the canvas, so they are the chips the other previews draw and are read by assistive technology. Choices the preview needed where this spec was silent:
+    - The list's reading order is top to bottom in bands of a eighteenth of the world's height, then left to right.
+    - Under everything, the stack stands up only what moved or waits on the person; under another lens, what the lens lights.
+    - A command with no earlier event marks its own dot with a short stub arrow; one that follows an event of the same item does too.
+    - An arrow of a trace is drawn once the event that completes it has happened, so a replay frame shows the chain as far as it has got.
+    - A lens never moves the view: zooming to what is lit is a button and the L key.
 
 ## Open questions
 
@@ -309,7 +315,7 @@ The next design slices, one coherent slice each, each a small pull request (a ha
 9. **One mesh and its lenses.** The static `Graph` preview (docs/model.md, "The map"): one cloud placed by what references what, in four states of one mesh (everything, waiting on me, one kind, the causal trace) with the lens switch above. These are the rules the canvas follows: the light, the pills and what never moves.
 10. **Asks.** An interrupt's first word says its kind (Do, Decide, Stuck), and an ask raised again shows its count and its age from the first time, in the PromptAndInterrupt preview.
 11. **What rests on this.** A list by distance, each hop fainter, with each row's kind and state, as a block and as an evidence row in an acceptance request.
-12. **The map, interactive.** A `Map` preview that runs: the mesh on a WebGL canvas with real data from draft's log, continuous zoom and pan, the lens switch, the list beside it, the time bar with replay and compare, and the tilt into the time stack. Static renders of named moments go beside it for CI's comparison. It is the picture the canvas, the time machine and the stack are accepted from.
+12. **The map, interactive.** Built, waiting for its picture to be accepted: a `Map` preview (`docs/design-system/components/Map`) that runs on a fixture folded from draft's own records: the mesh on a WebGL canvas, continuous zoom and pan, the lens switch, the list beside it, the time bar with replay and compare, and the tilt into the time stack. Static renders of named moments go beside it for CI's comparison. It is the picture the canvas, the time machine and the stack are accepted from.
 13. **The canvas in the app.** The SVG graph replaced by the canvas and its list, the lenses, then the trace lens.
 14. **The time machine and the time stack in the app,** after the canvas.
 
