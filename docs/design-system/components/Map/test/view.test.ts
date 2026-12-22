@@ -3,7 +3,7 @@ import { placePills } from "../src/overlay.ts";
 import {
   applyInput,
   boundsOf,
-  fit,
+  fitBounds,
   HOME,
   keyInput,
   MAX_K,
@@ -33,7 +33,7 @@ describe("the viewport", () => {
   });
   it("fits a mesh in the middle with a margin", () => {
     const b = boundsOf(Float32Array.of(0, 900), Float32Array.of(0, 540));
-    const v = fit(b, size);
+    const v = fitBounds(b, size);
     const a = toScreen(v, { x: 0, y: 0 });
     const c = toScreen(v, { x: 900, y: 540 });
     expect(a.x).toBeGreaterThanOrEqual(0);
@@ -95,6 +95,11 @@ describe("pills", () => {
         expect(apart).toBe(true);
       }
     });
+  });
+  it("keeps a pill on the canvas even when the dot is at the edge", () => {
+    const [p] = placePills([{ x: 2, y: 2, w: 150, h: 26 }], bounds);
+    expect(p?.left).toBeGreaterThanOrEqual(0);
+    expect(p?.top).toBeGreaterThanOrEqual(0);
   });
   it("is the same for the same input", () => {
     const anchors = [{ x: 10, y: 10, w: 120, h: 26 }];

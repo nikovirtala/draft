@@ -44,7 +44,7 @@ export function placePills(
   const out: Placed[] = [];
   for (const a of anchors) {
     let best = null as { box: Box; cost: number; tx: number; ty: number } | null;
-    search: for (const reach of [12, 30, 60]) {
+    search: for (const reach of [12, 30, 60, 110]) {
       for (let row = 0; row <= 8; row++) {
         for (const dir of row === 0 ? [0] : [-1, 1]) {
           for (const sx of [1, -1]) {
@@ -66,8 +66,14 @@ export function placePills(
       }
     }
     const b = best as NonNullable<typeof best>;
-    taken.push(b.box);
-    out.push({ left: b.box.l, top: b.box.t, tx: b.tx, ty: b.ty });
+    // Whatever it overlapped, a pill never leaves the canvas.
+    const w = b.box.r - b.box.l;
+    const h = b.box.b - b.box.t;
+    const l = Math.max(0, Math.min(bounds.width - w, b.box.l));
+    const t = Math.max(0, Math.min(bounds.height - h, b.box.t));
+    const box: Box = { l, t, r: l + w, b: t + h };
+    taken.push(box);
+    out.push({ left: l, top: t, tx: b.tx === b.box.l ? l : l + w, ty: t + h / 2 });
   }
   return out;
 }

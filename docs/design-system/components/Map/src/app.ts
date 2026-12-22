@@ -40,7 +40,7 @@ import {
   boundsOf,
   type Camera,
   clampCamera,
-  fit,
+  fitBounds,
   HOME,
   keyInput,
   type Point,
@@ -217,7 +217,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
 
   const bounds = boundsOf(mesh.x, mesh.y);
   const compute = () => {
-    fitted = fit(bounds, size);
+    fitted = fitBounds(bounds, size);
     if (!userMoved) state.view = { ...state.view, viewport: fitted };
   };
 
@@ -250,6 +250,11 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       ...(state.lens === "compare" ? { before } : {}),
     });
   };
+  /** The trace as the moment shows it: an arrow is there once its effect has happened. */
+  const shownTrace = (): Trace | undefined =>
+    trace
+      ? { ...trace, arrows: trace.arrows.filter((a) => a.event < state.snapshot.events) }
+      : undefined;
   /** The faint lines between lit neighbours: none under everything. */
   const edgePairs = (): Uint32Array => {
     if (state.lit.all) return new Uint32Array(0);
@@ -267,6 +272,11 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
   // -------------------------------------------------------------------------------- pills
   const mark = (kind: number): string =>
     `<svg class="kmark" width="10" height="10" aria-hidden="true"><use href="#${KIND_MARK[KINDS[kind] as string]}"/></svg>`;
+  /** An open loop is a dashed ring a 4px dot has no room for: the pill that names it carries it. */
+  const loopRing = (i: number): string =>
+    state.snapshot.loop[i]
+      ? '<svg class="loopring" width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.8"/></svg>'
+      : "";
   const chip = (st: number): string =>
     `<span class="chip ${CHIP_CLASS[st]}">${STATE_WORDS[st]}</span>`;
   /** The state a pill names: in a trace, the state the chain's own event gave the item. */
@@ -274,7 +284,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     if (!trace) return state.snapshot.state[i] as number;
     const e = [...trace.events]
       .reverse()
-      .find((x) => (fx.events[x] as { item: number }).item === i);
+      .find((x) => x < state.snapshot.events && (fx.events[x] as { item: number }).item === i);
     return e === undefined
       ? (state.snapshot.state[i] as number)
       : (fx.events[e] as { state: number }).state;
@@ -284,11 +294,12 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     const items = pillsOf(mesh, state.snapshot, state.lit, 7, trace);
     pillBox.replaceChildren();
     leaders.replaceChildren();
+    const dayBoxes = drawDays();
     leaders.setAttribute("width", String(size.width));
     leaders.setAttribute("height", String(size.height));
     const nodes = items.map((i) => {
       const p = el("div", "pill", "", pillBox);
-      p.innerHTML = `${mark(mesh.kind[i] as number)}<span class="pname"></span>${chip(stateIn(i))}`;
+      p.innerHTML = `${loopRing(i)}${mark(mesh.kind[i] as number)}<span class="pname"></span>${chip(stateIn(i))}`;
       (p.querySelector(".pname") as HTMLElement).textContent = mesh.names[i] as string;
       p.dataset.item = String(i);
       p.style.maxWidth = "260px";
@@ -322,7 +333,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     const placed: Placed[] = placePills(
       anchors.filter((_, n) => shown[n]),
       size,
-      [toolBox, ...(tiltBox ? [box(tiltBox)] : [])],
+      [toolBox, ...(tiltBox ? [box(tiltBox)] : []), ...dayBoxes],
     );
     let p = 0;
     anchors.forEach((a, n) => {
@@ -343,7 +354,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       leaders.append(line);
     });
     // A command is a cause, not an item: a small mark on the arrow it caused.
-    for (const arrow of trace?.arrows ?? []) {
+    for (const arrow of shownTrace()?.arrows ?? []) {
       if (!arrow.command) continue;
       const to = canvas.project(arrow.to);
       const from = arrow.from < 0 ? null : canvas.project(arrow.from);
@@ -357,7 +368,6 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       m.setAttribute("role", "img");
       m.setAttribute("aria-label", `command: ${arrow.command.replace("› ", "")}`);
     }
-    drawDays();
   };
 
   // --------------------------------------------------------------------------------- the list
@@ -369,7 +379,9 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       state.lit,
       state.lens === "compare" ? before : undefined,
     );
-    const cmds = (trace?.arrows ?? []).filter((a) => a.command).map((a) => a.command as string);
+    const cmds = (shownTrace()?.arrows ?? [])
+      .filter((a) => a.command)
+      .map((a) => a.command as string);
     summary.textContent = `${rows.length} of ${mesh.n} items lit${cmds.length ? `; commands on the way: ${[...new Set(cmds)].join(", ")}` : ""}`;
     rowsEl.replaceChildren();
     for (const r of rows.slice(0, ROW_CAP)) {
@@ -377,7 +389,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       const b = el("button", "row", "", li);
       b.type = "button";
       b.dataset.item = String(r.index);
-      b.innerHTML = `${mark(mesh.kind[r.index] as number)}<span class="rname"></span>${chip(stateIn(r.index))}`;
+      b.innerHTML = `${loopRing(r.index)}${mark(mesh.kind[r.index] as number)}<span class="rname"></span>${chip(stateIn(r.index))}`;
       (b.querySelector(".rname") as HTMLElement).textContent = r.name;
       b.title = `${r.name}: ${wordsOf(r.state, r.loop)}`;
       if (r.was !== undefined) {
@@ -404,7 +416,11 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       lit: state.lit,
       ...(state.selected === undefined ? {} : { selected: state.selected }),
     });
-    canvas.setLines({ edges: edgePairs(), ...(trace ? { trace } : {}), pulses: livePulses() });
+    canvas.setLines({
+      edges: edgePairs(),
+      ...(trace ? { trace: shownTrace() as Trace } : {}),
+      pulses: livePulses(),
+    });
     stackDirty = true;
     syncStack(!state.playing);
   };
@@ -455,7 +471,7 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
       }
     }
     if (xs.length === 0) return;
-    state.view = { ...state.view, viewport: fit(boundsOf(xs, ys), size, 110) };
+    state.view = { ...state.view, viewport: fitBounds(boundsOf(xs, ys), size, 110) };
     userMoved = true;
     redrawView();
   };
@@ -522,15 +538,14 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     tip.hidden = true;
     state.hover = -1;
   });
+  const hitAt = (e: { clientX: number; clientY: number }): number | undefined => {
+    const hit = canvas.pick(local(e), state.snapshot);
+    return hit >= 0 ? hit : undefined;
+  };
   canvasEl.addEventListener("pointerup", (e) => {
     const wasDrag = drag?.moved ?? false;
     drag = null;
-    if (!wasDrag)
-      select(
-        canvas.pick(local(e), state.snapshot) >= 0
-          ? canvas.pick(local(e), state.snapshot)
-          : undefined,
-      );
+    if (!wasDrag) select(hitAt(e));
   });
   canvasEl.addEventListener("keydown", (e) => {
     if (e.key === " " && withTime) {
@@ -685,8 +700,9 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     stackDirty = false;
     canvas.setStack(stackInput(), standing(state.lit, state.snapshot), state.snapshot);
   };
-  const drawDays = () => {
-    if (!stackOn || state.view.camera.pitch <= 0) return;
+  const drawDays = (): { l: number; t: number; r: number; b: number }[] => {
+    const boxes: { l: number; t: number; r: number; b: number }[] = [];
+    if (!stackOn || state.view.camera.pitch <= 0) return boxes;
     const { days } = layers();
     const b = boundsOf(mesh.x, mesh.y);
     days.forEach((d, i) => {
@@ -703,9 +719,12 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
           : dayWords(d.at, fx.utcOffsetMinutes),
         pillBox,
       );
-      label.style.left = `${Math.max(2, at.x - label.offsetWidth - 4)}px`;
+      const l = Math.max(2, at.x - label.offsetWidth - 4);
+      label.style.left = `${l}px`;
       label.style.top = `${at.y - 8}px`;
+      boxes.push({ l, t: at.y - 8, r: l + label.offsetWidth, b: at.y + 8 });
     });
+    return boxes;
   };
   const sliders: { sync(): void }[] = [];
   let stopGlide: () => void = () => {};
@@ -959,6 +978,20 @@ export function mountMap(root: HTMLElement, fx: Fixture, opts: AppOptions = {}):
     const b = (e.target as HTMLElement).closest<HTMLElement>("button.row");
     if (b) select(Number(b.dataset.item));
   });
+
+  // ------------------------------------------------------------------------------- legend
+  const legend = root.querySelector<HTMLElement>("[data-slot=legend]") as HTMLElement;
+  legend.innerHTML = `
+<span><svg width="8" height="8" aria-hidden="true"><circle class="dot-moved" cx="4" cy="4" r="2"/></svg>moved</span>
+<span><svg width="8" height="8" aria-hidden="true"><circle class="dot-waiting" cx="4" cy="4" r="2"/></svg>waits on you</span>
+<span><svg width="8" height="8" aria-hidden="true"><circle class="dot-review" cx="4" cy="4" r="2"/></svg>under way elsewhere</span>
+<span><svg width="8" height="8" aria-hidden="true"><circle class="dot-settled" cx="4" cy="4" r="2"/></svg>done, paler</span>
+<span><svg width="8" height="8" aria-hidden="true"><circle class="dot-idle" cx="4" cy="4" r="2"/></svg>not started, paler</span>
+<span><svg class="loopring" width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.8"/></svg>an open loop</span>
+<span><svg width="34" height="10" aria-hidden="true"><path class="lg-edge" d="M2 5H30"/></svg>a reference between lit items</span>
+<span><svg width="34" height="10" aria-hidden="true"><path class="lg-cause" d="M2 5H30M24 2L30 5L24 8"/></svg>a recorded cause</span>
+<span><span class="cmd lg-cmd" aria-hidden="true">›</span>a command, a cause that is no item</span>
+<span><svg width="14" height="14" aria-hidden="true"><circle class="lg-ring" cx="7" cy="7" r="5.2"/></svg>compare: its state at the earlier moment</span>`;
 
   // ------------------------------------------------------------------------------- resize
   const onResize = () => {

@@ -58,7 +58,7 @@ export const panBy = (v: Viewport, dx: number, dy: number): Viewport => ({
 });
 
 /** The viewport that shows a rectangle of the world, centred, with a margin. */
-export function fit(
+export function fitBounds(
   bounds: { left: number; top: number; right: number; bottom: number },
   size: Size,
   margin = 28,

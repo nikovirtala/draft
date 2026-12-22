@@ -96,8 +96,6 @@ const stateColor = (t: Tokens, state: number): Rgb => {
 };
 /** Moved, waiting and under way are full strength; settled and not started are paler. */
 const baseAlpha = (state: number): number => (state === SETTLED || state === IDLE ? 0.4 : 1);
-export const stateAlpha = baseAlpha;
-export const stateMark = stateColor;
 
 const DOT_VERT = /* glsl */ `
 attribute vec3 aColor; attribute float aAlpha; uniform float uSize; varying vec4 vC;

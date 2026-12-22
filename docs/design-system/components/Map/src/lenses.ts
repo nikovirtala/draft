@@ -157,12 +157,12 @@ export function traceOf(events: readonly FixtureEvent[], chosen: number): Trace 
   }
   const arrows: Arrow[] = [];
   const seen = new Set<string>();
-  const add = (from: number, to: number, command?: string) => {
+  const add = (from: number, to: number, event: number, command?: string) => {
     if (from === to) return;
     const key = `${from}>${to}>${command ?? ""}`;
     if (seen.has(key)) return;
     seen.add(key);
-    arrows.push(command === undefined ? { from, to } : { from, to, command });
+    arrows.push(command === undefined ? { from, to, event } : { from, to, event, command });
   };
   for (const e of ordered) {
     const ev = events[e] as FixtureEvent;
@@ -171,7 +171,7 @@ export function traceOf(events: readonly FixtureEvent[], chosen: number): Trace 
       if (!inChain.has(c)) continue;
       const cause = events[c] as FixtureEvent;
       if (cause.item >= 0) {
-        add(cause.item, ev.item);
+        add(cause.item, ev.item, e);
         continue;
       }
       // A command is a cause, not an item: it marks the arrow it caused. A command that
@@ -179,8 +179,8 @@ export function traceOf(events: readonly FixtureEvent[], chosen: number): Trace 
       const before = cause.causes
         .map((x) => (events[x] as FixtureEvent).item)
         .filter((x) => x >= 0);
-      if (before.length === 0) add(-1, ev.item, cause.label);
-      for (const from of before) add(from === ev.item ? -1 : from, ev.item, cause.label);
+      if (before.length === 0) add(-1, ev.item, e, cause.label);
+      for (const from of before) add(from === ev.item ? -1 : from, ev.item, e, cause.label);
     }
   }
   return { event: chosen, events: ordered, items, arrows };

@@ -97,6 +97,13 @@ describe("the causal trace", () => {
     for (const a of t.arrows) expect(a.from).not.toBe(a.to);
     expect(count(lit("trace", { trace: t }))).toBe(t.items.length);
   });
+  it("marks each arrow with the event that completes it, so a replay draws it only once it has happened", () => {
+    const t = traceOf(fx.events, endOf("issue closed"));
+    for (const a of t.arrows) {
+      expect(fx.events[a.event]?.item).toBe(a.to);
+      expect(a.event).toBeGreaterThanOrEqual(0);
+    }
+  });
   it("follows the lost notes back to a deletion and the queued notes", () => {
     const t = traceOf(fx.events, endOf("3 lost"));
     const labels = t.events.map((e) => (fx.events[e] as { label: string }).label);

@@ -22,7 +22,7 @@ button{font:inherit;color:inherit}
 .seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:var(--hairline) solid var(--line);border-radius:10px;background:var(--surface);box-sizing:border-box}
 .seg[hidden]{display:none}
 .seg button{padding:6px 8px;border:0;border-radius:var(--radius-chip);background:transparent;color:var(--muted);font-weight:500;font-size:12px;white-space:nowrap;cursor:pointer}
-.seg button:hover{background:var(--moved-fill)}
+.seg button:hover{background:var(--moved-fill);color:var(--ink)}
 .seg button[aria-checked=true]{background:var(--moved-selected);color:var(--ink)}
 .cmd{position:absolute;width:16px;height:16px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:var(--raised);border:var(--hairline) solid var(--line-strong);border-radius:5px;color:var(--ink);font-size:12px;line-height:1;font-weight:600;pointer-events:auto}
 .map-main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px}
@@ -58,6 +58,11 @@ button:focus-visible{outline:1.5px solid var(--moved-mark);outline-offset:1px}
 .map-legend svg{vertical-align:middle;margin-right:5px}
 .dot-moved{fill:var(--moved-mark)}.dot-waiting{fill:var(--waiting-mark)}.dot-review{fill:var(--review-mark)}
 .dot-settled{fill:var(--done-mark);opacity:.4}.dot-idle{fill:var(--idle-line);opacity:.4}
+.loopring{flex:none}.loopring circle{fill:none;stroke:var(--loop-mark);stroke-width:1;stroke-dasharray:2.4 2}
+.lg-edge{stroke:var(--edge);stroke-width:.75;fill:none}
+.lg-cause{stroke:var(--moved-mark);stroke-width:1.6;fill:none}
+.lg-ring{fill:none;stroke:var(--done-mark);stroke-width:.75}
+.lg-cmd{position:static;display:inline-flex;vertical-align:middle;margin-right:5px}
 .map-announce{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
 .map-missing{padding:16px;color:var(--waiting-word)}
 .primary-button{padding:7px 16px;border:0;border-radius:var(--radius-chip);background:var(--moved-selected);color:var(--ink);font-weight:500;font-size:12.5px;cursor:pointer;min-width:64px}

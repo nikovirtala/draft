@@ -128,6 +128,8 @@ export interface Arrow {
   to: number;
   /** A command that caused it, drawn as a small mark on the arrow. */
   command?: string;
+  /** The event that completed it: the arrow is drawn once that event has happened. */
+  event: number;
 }
 
 export interface Trace {
