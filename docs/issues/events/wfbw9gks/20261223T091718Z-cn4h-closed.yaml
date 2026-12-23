@@ -1,0 +1,16 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01MAH31MG83KBNF6C6KTRECN4H
+subject: wfbw9gks
+type: closed
+at: 2026-12-23T09:17:18Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: noreply@anthropic.com
+reason: The pin is 2.15.0, the latest 2.x past the minimum release age, which is newer than the 2.9.0 asked for. Typecheck, the unit tests, the build and the e2e pass with it in CI on pull request 71 (629b2ac).
+data:
+  resolution: done
