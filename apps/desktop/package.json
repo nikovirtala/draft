@@ -19,7 +19,7 @@
     "palette:sync": "node scripts/sync-palette.ts"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "2.8.0",
+    "@agentclientprotocol/sdk": "2.15.0",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@nikovirtala/draft-core": "workspace:*",
     "@opentelemetry/api": "1.10.0",
