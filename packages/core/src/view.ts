@@ -27,8 +27,7 @@ export const ViewDescriptionSchema = z.discriminatedUnion("component", [
 export type ViewDescription = z.infer<typeof ViewDescriptionSchema>;
 
 export type ViewCheck =
-  | { ok: true; view: ViewDescription }
-  | { ok: false; reason: string; fallback: string };
+  { ok: true; view: ViewDescription } | { ok: false; reason: string; fallback: string };
 
 /** Checks a description given as JSON text or as a value. */
 export function checkView(input: unknown): ViewCheck {
