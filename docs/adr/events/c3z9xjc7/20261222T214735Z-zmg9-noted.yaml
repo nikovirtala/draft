@@ -1,0 +1,15 @@
+envelope: ledger/v1
+kind: decision
+schema: decision/v1
+id: 01MAFVJQCZRP3R5YGD29ZKZMG9
+subject: c3z9xjc7
+type: noted
+at: 2026-12-22T21:47:35Z
+actor:
+  kind: agent
+  name: kiro
+  email: null
+  agent: kiro
+  on_behalf_of: 244629292+kiro-agent@users.noreply.github.com
+data:
+  text: "Measured in headless Chromium with software WebGL (SwiftShader, 8 cores, so a floor and not a Mac's GPU), 1000x800 at 1x: the 190-item fixture zooms, pans, replays and tilts at 53 to 60 fps; the 5,000-item synthetic context zooms at 51, pans at 43, replays at 22 and tilts at 22 fps, and a scrubbed frame takes 27 ms over 14 days (28 ms over 31). The 60 fps flat and 50 fps tilted targets were not reached in software; the cost sits in the instanced line quads and the 14,800 points of the stack, which a GPU draws at no cost worth measuring. The renderer is chosen on that reading, not on those numbers, and a real-GPU measurement is a check for a person."

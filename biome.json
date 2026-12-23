@@ -14,6 +14,7 @@
       "!pnpm-lock.yaml",
       "!docs/adr",
       "!docs/issues",
+      "!docs/design-system/components/Map/fixture.json",
       "!packages/core/test/rfc8785"
     ]
   },

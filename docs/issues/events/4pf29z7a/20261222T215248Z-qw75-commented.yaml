@@ -1,0 +1,15 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01MAFVW96G56BEZAD8XA1EQW75
+subject: 4pf29z7a
+type: commented
+at: 2026-12-22T21:52:48Z
+actor:
+  kind: agent
+  name: kiro
+  email: null
+  agent: kiro
+  on_behalf_of: 244629292+kiro-agent@users.noreply.github.com
+data:
+  text: "The preview is built and waits for its picture to be accepted: docs/design-system/components/Map (canvas, lenses, time bar with replay and compare, the stack), a fixture folded from the issue and decision logs, the commits and the two chains of 23 November, renders of six named moments, a measurement script, and ADR c3z9xjc7 for the renderer. The log is nine days long, not two weeks, so the stack shows ten layers; the 14-day default is recorded as spec open question 15. Software WebGL does not reach the frame-rate targets at 5,000 items; the numbers are in the pull request."

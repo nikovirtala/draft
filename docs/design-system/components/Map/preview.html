@@ -1,0 +1,96 @@
+<!-- @dsCard group="Map" height=980 subtitle="The map that runs: zoom, lenses, replay, compare and the time stack" -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>The map, interactive</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="dist/tokens.css">
+<style>
+body{margin:0;font-family:var(--font-sans);background:var(--page);color:var(--text);font-size:13px}
+button{font:inherit;color:inherit}
+.chip{display:inline-flex;align-items:center;gap:var(--space-1);font-size:12.5px;line-height:1;font-weight:500;padding:5px var(--space-3);border-radius:var(--radius-chip);border:1px solid transparent;white-space:nowrap}
+.moved{background:var(--moved-fill);color:var(--moved-strong)}
+.done{background:var(--done-fill);color:var(--done-word)}
+.review{background:var(--review-fill);color:var(--review-word)}
+.waiting{background:var(--waiting-fill);color:var(--waiting-word)}
+.failed{background:var(--waiting-fill);color:var(--waiting-word);border:var(--hairline-dashed) dashed var(--waiting-mark)}
+.idle{background:transparent;color:var(--muted);border:var(--hairline) solid var(--idle-line)}
+.kmark,.kmark use{fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;stroke-linecap:round}
+.map{box-sizing:border-box;padding:16px;max-width:1000px;margin:0 auto}
+.map h1{margin:0 0 4px;font-size:14px;line-height:20px;font-weight:600;color:var(--ink)}
+.map .lede{margin:0 0 12px;color:var(--muted);font-size:12px;line-height:16px;max-width:720px}
+.map-top{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:var(--hairline) solid var(--line);border-radius:10px;background:var(--surface);box-sizing:border-box}
+.seg[hidden]{display:none}
+.seg button{padding:6px 8px;border:0;border-radius:var(--radius-chip);background:transparent;color:var(--muted);font-weight:500;font-size:12px;white-space:nowrap;cursor:pointer}
+.seg button:hover{background:var(--moved-fill);color:var(--ink)}
+.seg button[aria-checked=true]{background:var(--moved-selected);color:var(--ink)}
+.cmd{position:absolute;width:16px;height:16px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:var(--raised);border:var(--hairline) solid var(--line-strong);border-radius:5px;color:var(--ink);font-size:12px;line-height:1;font-weight:600;pointer-events:auto}
+.map-main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px}
+.map-stage{position:relative;height:440px;background:var(--raised);border:var(--hairline) solid var(--line-strong);border-radius:var(--radius-card);overflow:hidden}
+.map-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.map-canvas:focus-visible{outline:1.5px solid var(--moved-mark);outline-offset:-3px}
+.map-leaders{position:absolute;left:0;top:0;pointer-events:none}
+.leader{stroke:var(--line-strong);stroke-width:var(--hairline)}
+.map-pills{position:absolute;inset:0;pointer-events:none}
+.pill{position:absolute;display:flex;align-items:center;gap:var(--space-2);padding:4px 4px 4px 10px;background:var(--raised);border:var(--hairline) solid var(--line-strong);border-radius:var(--radius-chip);white-space:nowrap;box-sizing:border-box}
+.pill .pname{font-size:12.5px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.pill .chip{flex:none}
+.map-tip{position:absolute;pointer-events:none;padding:4px 8px;background:var(--raised);border:var(--hairline) solid var(--line-strong);border-radius:var(--radius-chip);font-size:12px;color:var(--ink);max-width:280px}
+.map-tilt{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;gap:10px;padding:4px 8px;background:var(--raised);border:var(--hairline) solid var(--line-strong);border-radius:var(--radius-chip);font-size:12px;color:var(--ink)}
+.tilt-field{display:flex;align-items:center;gap:6px;font-weight:500}
+.tilt-field input{width:84px;accent-color:var(--moved-mark)}
+.tilt-field output{min-width:30px;color:var(--muted);font-weight:400}
+.day{position:absolute;font-size:11px;line-height:16px;color:var(--muted);white-space:nowrap;pointer-events:none}
+.map-tools{position:absolute;left:10px;bottom:10px;display:flex;gap:4px}
+.tool{padding:5px 9px;min-width:30px;background:var(--raised);border:var(--hairline) solid var(--line-strong);border-radius:var(--radius-chip);color:var(--ink);font-weight:500;font-size:12.5px;line-height:1;cursor:pointer}
+.tool:hover{background:var(--moved-fill)}
+.map-list{height:440px;box-sizing:border-box;background:var(--surface);border:var(--hairline) solid var(--line);border-radius:var(--radius-card);display:flex;flex-direction:column;min-height:0}
+.map-summary{margin:0;padding:10px 12px 6px;font-size:12px;line-height:16px;color:var(--muted)}
+.map-rows{list-style:none;margin:0;padding:0 6px 8px;overflow:auto;flex:1;min-height:0}
+.map-rows li.more{padding:6px 8px;font-size:12px;color:var(--muted)}
+.row{display:flex;align-items:center;gap:var(--space-2);width:100%;padding:5px 6px;border:0;border-radius:var(--radius-chip);background:transparent;text-align:left;cursor:pointer;color:var(--ink)}
+.row:hover{background:var(--moved-fill)}
+.row[aria-pressed=true]{background:var(--moved-selected)}
+.row .rname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:500}
+.row .chip{padding:4px 7px;font-size:12px;flex:none}
+button:focus-visible{outline:1.5px solid var(--moved-mark);outline-offset:1px}
+.map-legend{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 0 4px;font-size:12px;color:var(--muted);align-items:center}
+.map-legend svg{vertical-align:middle;margin-right:5px}
+.dot-moved{fill:var(--moved-mark)}.dot-waiting{fill:var(--waiting-mark)}.dot-review{fill:var(--review-mark)}
+.dot-settled{fill:var(--done-mark);opacity:.4}.dot-idle{fill:var(--idle-line);opacity:.4}
+.loopring{flex:none}.loopring circle{fill:none;stroke:var(--loop-mark);stroke-width:1;stroke-dasharray:2.4 2}
+.lg-edge{stroke:var(--edge);stroke-width:.75;fill:none}
+.lg-cause{stroke:var(--moved-mark);stroke-width:1.6;fill:none}
+.lg-ring{fill:none;stroke:var(--done-mark);stroke-width:.75}
+.lg-cmd{position:static;display:inline-flex;vertical-align:middle;margin-right:5px}
+.map-announce{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
+.map-missing{padding:16px;color:var(--waiting-word)}
+.primary-button{padding:7px 16px;border:0;border-radius:var(--radius-chip);background:var(--moved-selected);color:var(--ink);font-weight:500;font-size:12.5px;cursor:pointer;min-width:64px}
+.primary-button:hover{background:var(--moved-selected)}
+.map-under{margin:12px 0 0}
+.map-time{background:var(--surface);border:var(--hairline) solid var(--line);border-radius:var(--radius-card);padding:10px 12px 8px}
+.time-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 8px}
+.time-row .seg{margin:0}
+.time-words{margin:0;flex:1;min-width:160px;font-size:12.5px;line-height:16px;color:var(--ink);font-weight:500}
+.time-strip{position:relative;height:44px;touch-action:none;cursor:pointer}
+.time-ticks{position:absolute;inset:0;width:100%;height:100%}
+.time-ticks line{stroke:var(--edge);stroke-width:1;vector-effect:non-scaling-stroke}
+.time-band{position:absolute;top:0;bottom:0;background:var(--moved-fill)}
+.time-line{position:absolute;top:0;bottom:0;width:11px;margin-left:-5px;cursor:ew-resize}
+.time-line i{position:absolute;left:5px;top:0;bottom:0;width:2px;background:var(--moved-mark)}
+.time-line.now i::after,.time-line:not(.now) i::after{content:"";position:absolute;left:-3px;top:-2px;width:8px;height:8px;border-radius:var(--radius-round);background:var(--moved-mark)}
+.time-line:focus-visible{outline:1.5px solid var(--moved-mark);outline-offset:1px;border-radius:3px}
+.time-axis{position:relative;height:16px;margin-top:4px;font-size:11.5px;line-height:16px;color:var(--muted)}
+.time-axis span{position:absolute;white-space:nowrap}
+.row{flex-wrap:wrap}.row .was{flex-basis:100%;padding-left:18px;font-size:11.5px;font-weight:400;color:var(--muted)}
+@media (max-width:900px){.map-main{grid-template-columns:minmax(0,1fr)}.map-stage{height:380px}.map-list{height:260px}}
+</style></head>
+<body>
+<main class="map">
+<h1>The map</h1>
+<p class="lede">One mesh of draft's own work, on a canvas. Drag to pan, scroll to zoom about the pointer, Fit to see it all; the list beside it says what the canvas shows.</p>
+<div id="map-root"><p class="map-missing">The preview's script is not built. Run <code>pnpm --filter @nikovirtala/draft-desktop map:build</code> and reload.</p></div>
+</main>
+<script src="dist/map.js"></script>
+</body>
+</html>
