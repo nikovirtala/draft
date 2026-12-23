@@ -8,10 +8,7 @@ import { ALLOWED, type Allowed } from "./console-allowlist.ts";
  */
 
 export type Source =
-  | "main stderr"
-  | "main console.error"
-  | "renderer console.error"
-  | "renderer uncaught error";
+  "main stderr" | "main console.error" | "renderer console.error" | "renderer uncaught error";
 
 /** Electron's format: `(electron) 'safeStorage.isEncryptionAvailable' is deprecated ...`. */
 export const DEPRECATION = /\(electron\).*deprecat/i;

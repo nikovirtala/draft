@@ -195,8 +195,7 @@ async function startLoopback(): Promise<{
   // The browser may come back before anyone waits (a fast or scripted sign-in), so the first
   // outcome is kept until `next` asks for it.
   type Outcome =
-    | { ok: true; value: { code: string; state: string | null } }
-    | { ok: false; error: Error };
+    { ok: true; value: { code: string; state: string | null } } | { ok: false; error: Error };
   let outcome: Outcome | null = null;
   let settle: ((o: Outcome) => void) | null = null;
   const done = (o: Outcome) => {

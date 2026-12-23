@@ -18,15 +18,15 @@
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:hooks && pnpm build"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
-    "@commitlint/cli": "21.2.4",
-    "@commitlint/config-conventional": "21.2.4",
-    "markdownlint-cli2": "0.24.2",
+    "@biomejs/biome": "2.6.11",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "markdownlint-cli2": "0.25.0",
     "@nikovirtala/adr": "0.10.0",
     "@nikovirtala/issues": "0.10.0",
-    "@types/node": "24.19.2",
-    "fast-check": "4.10.3",
-    "typescript": "7.0.2",
-    "vitest": "5.1.1"
+    "@types/node": "24.19.5",
+    "fast-check": "4.11.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
   }
 }

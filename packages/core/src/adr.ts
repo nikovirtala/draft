@@ -30,12 +30,7 @@ import type { Resolver } from "./resolver.ts";
  */
 
 export type AdrStatus =
-  | "proposed"
-  | "accepted"
-  | "rejected"
-  | "withdrawn"
-  | "deprecated"
-  | "superseded";
+  "proposed" | "accepted" | "rejected" | "withdrawn" | "deprecated" | "superseded";
 
 export interface AdrEvent {
   type: string;
